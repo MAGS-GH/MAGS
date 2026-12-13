@@ -2,209 +2,188 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { createWorkshopModel } from "./model";
 
-type Point = [number, number, number];
-type Frame = [number, number];
-
-const cameraPoses: {
-  at: number;
-  target: Point;
-  azimuth: number;
-  elevation: number;
-  distance: number;
-  frame: Frame;
-  portrait: Frame;
-}[] = [
-  { at: 0, target: [0, 0.45, 0], azimuth: 25, elevation: 30, distance: 15.3, frame: [0.67, 0.52], portrait: [0.51, 0.62] },
-  { at: 0.22, target: [-2.9, 1.20, -0.68], azimuth: -29, elevation: 17, distance: 6.0, frame: [0.62, 0.42], portrait: [0.49, 0.39] },
-  { at: 0.46, target: [0.32, 0.74, -0.97], azimuth: 37, elevation: 44, distance: 7.1, frame: [0.53, 0.40], portrait: [0.49, 0.40] },
-  { at: 0.72, target: [-1.73, 1.03, 1.66], azimuth: -19, elevation: 19, distance: 5.65, frame: [0.60, 0.41], portrait: [0.49, 0.38] },
-  { at: 0.86, target: [1.15, 0.62, 1.1], azimuth: 30, elevation: 39, distance: 8.6, frame: [0.48, 0.40], portrait: [0.49, 0.34] },
-  { at: 1, target: [0, 0.50, 0.18], azimuth: -13, elevation: 37, distance: 15.5, frame: [0.36, 0.46], portrait: [0.5, 0.29] },
+// Azimuth, elevation, vertical span at the focus plane, focus height and dial rotation.
+const shots = [
+  [30, 21, 7.42, 0.39, 0.48],
+  [-18, 12, 6.36, -0.15, -0.75],
+  [44, 32, 8.98, -0.25, -1.54],
+  [14, 14, 6.25, -0.18, 0.9],
+  [21, 15, 7.36, 0.43, -2.40],
 ];
 
-// Each transition adds a curved camera move between the readable chapter frames.
-const cameraArcs = [
-  { elevation: 13, distance: -1.6, roll: -7.5 },
-  { elevation: 20, distance: 1.2, roll: 8 },
-  { elevation: 12, distance: -1.15, roll: -7.5 },
-  { elevation: 9, distance: -0.65, roll: 6 },
-  { elevation: 7, distance: 0.25, roll: -3.5 },
-];
-
-export function mountWorkshop(canvas: HTMLCanvasElement, onUnavailable: () => void) {
-  const renderer = new THREE.WebGLRenderer({
-    canvas,
-    alpha: true,
-    antialias: true,
-    powerPreference: "low-power",
-  });
-  renderer.setClearColor(0x000000, 0);
+export function mountWorkshop(canvas: HTMLCanvasElement, onUnavailable: () => void, onReady: () => void) {
+  const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: "low-power" });
+  renderer.setClearColor(0, 0);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.03;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
-
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 150);
+  const camera = new THREE.PerspectiveCamera(26, 1, 0.1, 90);
   const model = createWorkshopModel();
   scene.add(model.root);
-
   const studio = new RoomEnvironment();
   const generator = new THREE.PMREMGenerator(renderer);
   const environment = generator.fromScene(studio, 0.04);
   scene.environment = environment.texture;
-  scene.environmentIntensity = 0.47;
-  scene.environmentRotation.y = -Math.PI / 6;
+  scene.environmentIntensity = 0.54;
+  scene.environmentRotation.y = -0.6;
   studio.dispose();
   generator.dispose();
 
-  // Low window light gives the platform a long shadow; softer fill keeps the labels readable.
-  const daylight = new THREE.DirectionalLight("#ffdab9", 3.4);
-  daylight.position.set(-7.4, 6.7, 3.1);
+  const daylight = new THREE.DirectionalLight("#fff2db", 2.64);
+  daylight.position.set(-4.4, 9.8, 3.8);
   daylight.castShadow = true;
   daylight.shadow.mapSize.set(1024, 1024);
-  daylight.shadow.camera.left = -6.5;
-  daylight.shadow.camera.right = 6.5;
-  daylight.shadow.camera.top = 5.5;
-  daylight.shadow.camera.bottom = -5.5;
-  daylight.shadow.camera.near = 2;
-  daylight.shadow.camera.far = 20;
+  Object.assign(daylight.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, near: 1, far: 22 });
   daylight.shadow.camera.updateProjectionMatrix();
-  daylight.shadow.bias = -0.0003;
-  daylight.shadow.normalBias = 0.035;
-  daylight.shadow.radius = 5.5;
-  daylight.shadow.intensity = 0.86;
-  const fill = new THREE.HemisphereLight("#fff5ee", "#956759", 1.2);
-  const rim = new THREE.DirectionalLight("#ffece2", 1.55);
-  rim.position.set(4, 5, -7);
+  daylight.shadow.bias = -0.0004;
+  daylight.shadow.normalBias = 0.019;
+  daylight.shadow.radius = 12;
+  daylight.shadow.intensity = 0.83;
+  daylight.shadow.autoUpdate = false;
+  const fill = new THREE.HemisphereLight("#fffbf7", "#b5856d", 0.84);
+  const rim = new THREE.DirectionalLight("#fffcf8", 2.3);
+  rim.position.set(1, 4, -6);
   scene.add(daylight, fill, rim);
-
-  const floorGeometry = new THREE.PlaneGeometry(160, 160);
-  const floorMaterial = new THREE.ShadowMaterial({ color: "#4e2c24", opacity: 0.24, depthWrite: false });
-  const floor = new THREE.Mesh(floorGeometry, floorMaterial);
+  const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(50, 50),
+    new THREE.ShadowMaterial({ color: "#473221", opacity: 0.16, depthWrite: false }),
+  );
   floor.rotation.x = -Math.PI / 2;
-  floor.position.y = -0.550;
+  floor.position.y = -1.70;
   floor.receiveShadow = true;
   scene.add(floor);
 
-  const target = new THREE.Vector3();
-  const nextTarget = new THREE.Vector3();
+  const { damp, degToRad, smoothstep, clamp } = THREE.MathUtils;
+  const focus = new THREE.Vector3();
   const orbit = new THREE.Spherical();
-  let width = 0;
-  let height = 0;
-  let progress = 0;
-  let occupied = false;
-  let displayedConflict = 0;
-  let transition = 0;
-  let frame = 0;
-  let rendered = false;
+  const pose = [...shots[0]];
+  let visible = false;
   let disposed = false;
-  let contextLost = false;
+  let previous = 0;
+  let time = 0;
+  let sinceChange = 0;
+  let step = 0;
+  let shot = 0;
+  let occupied = false;
+  let split = 0;
+  let length = 1;
+  let yaw = 0;
+  let drag = 0;
+  let pointerX = 0;
+  let pointerY = 0;
+  let scroll = 0;
+  let hovering = 0;
+  let lastInput = 0;
+  let painted = false;
 
-  function draw() {
-    if (disposed || contextLost || document.hidden || width === 0 || height === 0) return;
-    const rightIndex = Math.max(1, cameraPoses.findIndex((pose) => pose.at >= progress));
-    const left = cameraPoses[rightIndex - 1];
-    const right = cameraPoses[rightIndex];
-    const aspect = width / height;
-    const fraction = (progress - left.at) / (right.at - left.at);
-    const local = THREE.MathUtils.smoothstep(fraction, 0, 1);
-    const sweep = Math.sin(Math.PI * fraction) ** 2;
-    const arc = cameraArcs[rightIndex - 1];
-    const lean = THREE.MathUtils.smoothstep(aspect, 0.65, 1.45);
-    const opening = 1 - THREE.MathUtils.smoothstep(progress, 0, cameraPoses[1].at);
-    const finale = THREE.MathUtils.smoothstep(progress, 0.86, 1);
-    const { lerp, degToRad } = THREE.MathUtils;
-    const elevation = lerp(left.elevation, right.elevation, local) + sweep * arc.elevation;
-    const distance = lerp(left.distance, right.distance, local) + sweep * arc.distance;
-    const portraitFit = Math.max(1, lerp(0.65, 1.13, Math.max(opening, finale)) / aspect);
-    orbit.set(distance * portraitFit, degToRad(90 - elevation), degToRad(lerp(left.azimuth, right.azimuth, local)));
-    target.set(...left.target).lerp(nextTarget.set(...right.target), local);
-    camera.position.setFromSpherical(orbit).add(target);
-    camera.lookAt(target);
-    camera.rotateZ(degToRad(sweep * arc.roll * lerp(0.45, 1, lean)));
-
-    // Compose the shot around floating page text, which moves above the scene on portrait screens.
-    const focusX = lerp(lerp(left.portrait[0], right.portrait[0], local), lerp(left.frame[0], right.frame[0], local), lean);
-    const focusY = lerp(lerp(left.portrait[1], right.portrait[1], local), lerp(left.frame[1], right.frame[1], local), lean);
-    camera.setViewOffset(width, height, (0.5 - focusX) * width, (0.5 - focusY) * height, width, height);
-
-    model.update(progress, displayedConflict);
+  function frame(now: number) {
+    if (!visible || disposed || document.hidden) return;
+    const interactive = now - lastInput < 850 || time < 2 || sinceChange < 1.7;
+    if (previous && now - previous < (interactive ? 14 : 32)) return;
+    const dt = previous ? Math.min((now - previous) / 1000, 0.1) : 0;
+    previous = now;
+    time += dt;
+    sinceChange += dt;
+    const to = shots[shot];
+    const press = Math.sin(Math.PI * smoothstep(sinceChange, 0, 0.34));
+    split = damp(split, shot === 2 ? 1 : 0, 4.3, dt);
+    length = damp(length, shot === 0 || shot === 4 ? 1 : 0, shot === 4 ? 3.9 : 6, dt);
+    const targetDial = step === 3 && occupied ? -1.25 : to[4];
+    const targetYaw = drag + pointerX * 4.6 + scroll * 20;
+    yaw = damp(yaw, targetYaw, 10, dt);
+    hovering = damp(hovering, pointerY * 3.6 + scroll * 11, 7, dt);
+    for (let i = 0; i < 4; i++) pose[i] = damp(pose[i], to[i], 4.4, dt);
+    pose[4] = damp(pose[4], targetDial, 6, dt);
+    const entrance = 1 - smoothstep(time, 0, 1.55);
+    const angle = pose[0] + yaw + 7 * entrance + 3.6 * Math.sin(time * 0.64);
+    const elevation = pose[1] + hovering + 4 * entrance + 1.15 * Math.sin(time * 0.87);
+    const span = pose[2] * Math.max(1, 1.22 / camera.aspect) * (1 + entrance * 0.055 + Math.min(Math.abs(yaw) / 270, .16));
+    const distance = span / (2 * Math.tan(degToRad(camera.fov / 2)));
+    orbit.set(distance, degToRad(90 - elevation), degToRad(angle));
+    focus.set(0, pose[3], 0);
+    camera.position.setFromSpherical(orbit).add(focus);
+    camera.lookAt(focus);
+    model.update(time, step, occupied, split, length, pose[4] + Math.sin(time * 1.3) * 0.1, press);
+    daylight.shadow.needsUpdate = !painted || sinceChange < 1.8;
     renderer.render(scene, camera);
-    rendered = true;
+    if (!painted) {
+      painted = true;
+      onReady();
+    }
   }
 
   function resize() {
-    const nextWidth = Math.round(canvas.clientWidth);
-    const nextHeight = Math.round(canvas.clientHeight);
-    if (nextWidth < 1 || nextHeight < 1 || (width === nextWidth && height === nextHeight)) return;
-    width = nextWidth;
-    height = nextHeight;
-    const pixelBudget = Math.sqrt(3_000_000 / (width * height));
-    const pixelRatio = Math.min(window.devicePixelRatio, pixelBudget, width < 500 ? 1 : 1.5);
-    renderer.setDrawingBufferSize(width, height, pixelRatio);
-    draw();
+    const { clientWidth: w, clientHeight: h } = canvas;
+    if (!w || !h) return;
+    renderer.setDrawingBufferSize(w, h, Math.min(window.devicePixelRatio, 2, Math.sqrt(1_650_000 / (w * h))));
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
   }
-
-  function render(nextProgress: number, nextOccupied: boolean) {
-    if (disposed || contextLost) return;
-    const clampedProgress = THREE.MathUtils.clamp(nextProgress, 0, 1);
-    if (rendered && clampedProgress === progress && nextOccupied === occupied) return;
-    progress = clampedProgress;
-    if (nextOccupied !== occupied) {
-      occupied = nextOccupied;
-      if (frame) cancelAnimationFrame(frame);
-      frame = 0;
-      const end = occupied ? 1 : 0;
-      if (rendered && progress >= 0.51 && progress < 0.84) {
-        const start = displayedConflict;
-        transition = performance.now();
-        const animate = (now: number) => {
-          frame = 0;
-          const tween = THREE.MathUtils.smoothstep(now - transition, 0, 325);
-          displayedConflict = THREE.MathUtils.lerp(start, end, tween);
-          draw();
-          if (tween < 1 && !document.hidden && !contextLost) frame = requestAnimationFrame(animate);
-        };
-        frame = requestAnimationFrame(animate);
-      } else {
-        displayedConflict = end;
-      }
-    }
-    draw();
+  function playback() {
+    previous = 0;
+    renderer.setAnimationLoop(!disposed && visible && !document.hidden ? frame : null);
   }
-
-  function handleContextLost(event: Event) {
+  function parallax() {
+    scroll = clamp(-canvas.getBoundingClientRect().top / canvas.clientHeight, 0, 1);
+  }
+  function contextLost(event: Event) {
     event.preventDefault();
-    contextLost = true;
-    if (frame) cancelAnimationFrame(frame);
+    renderer.setAnimationLoop(null);
     onUnavailable();
   }
-
-  function handleVisibility() {
-    if (!document.hidden) {
-      if (!frame) displayedConflict = occupied ? 1 : 0;
-      draw();
-    }
-  }
-
+  const intersection = new IntersectionObserver(([entry]) => {
+    visible = entry.isIntersecting;
+    playback();
+  });
   const observer = new ResizeObserver(resize);
-  observer.observe(canvas);
-  canvas.addEventListener("webglcontextlost", handleContextLost);
-  document.addEventListener("visibilitychange", handleVisibility);
   resize();
+  observer.observe(canvas);
+  intersection.observe(canvas);
+  canvas.addEventListener("webglcontextlost", contextLost);
+  document.addEventListener("visibilitychange", playback);
+  window.addEventListener("scroll", parallax, { passive: true });
 
   return {
-    render,
+    select(nextStep: number, nextOccupied: boolean, peek: boolean) {
+      const nextShot = peek ? 2 : nextStep;
+      if (step === nextStep && occupied === nextOccupied && shot === nextShot) return;
+      step = nextStep;
+      shot = nextShot;
+      occupied = nextOccupied;
+      drag = 0;
+      sinceChange = 0;
+      if (!time) {
+        pose.splice(0, 5, ...shots[shot]);
+        split = shot === 2 ? 1 : 0;
+        length = shot === 0 || shot === 4 ? 1 : 0;
+      }
+    },
+    look(x: number, y: number) {
+      pointerX = x;
+      pointerY = y;
+      lastInput = performance.now();
+    },
+    rotate(delta: number) {
+      drag = clamp(drag + delta, -97, 80);
+      lastInput = performance.now();
+    },
+    turn() {
+      drag = drag < -20 ? 32 : drag > 20 ? 0 : -48;
+      lastInput = performance.now();
+    },
     dispose() {
       disposed = true;
+      renderer.setAnimationLoop(null);
+      intersection.disconnect();
       observer.disconnect();
-      canvas.removeEventListener("webglcontextlost", handleContextLost);
-      document.removeEventListener("visibilitychange", handleVisibility);
-      if (frame) cancelAnimationFrame(frame);
+      canvas.removeEventListener("webglcontextlost", contextLost);
+      document.removeEventListener("visibilitychange", playback);
+      window.removeEventListener("scroll", parallax);
       model.dispose();
-      floorGeometry.dispose();
-      floorMaterial.dispose();
+      floor.geometry.dispose();
+      floor.material.dispose();
       daylight.shadow.dispose();
       environment.dispose();
       renderer.dispose();

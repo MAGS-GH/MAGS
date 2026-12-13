@@ -1,194 +1,171 @@
 import { CanvasTexture, SRGBColorSpace } from "three";
 
-export const ink = "#32243c";
-const sand = "#e9d3c0";
-const linen = "#fbefe2";
+type Context = CanvasRenderingContext2D;
+type Point = [number, number];
 
-function createTexture(
-  width: number,
-  height: number,
-  paint: (ctx: CanvasRenderingContext2D) => void,
-) {
+function texture(width: number, height: number, paint: (ctx: Context) => void) {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
-  const context = canvas.getContext("2d");
-  if (!context) throw new Error("Canvas textures are unavailable");
-  paint(context);
-  const texture = new CanvasTexture(canvas);
-  texture.colorSpace = SRGBColorSpace;
-  texture.anisotropy = 4;
-  return texture;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Canvas textures are unavailable");
+  paint(ctx);
+  const result = new CanvasTexture(canvas);
+  result.colorSpace = SRGBColorSpace;
+  result.anisotropy = 4;
+  return result;
 }
 
-function rect(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  radius: number,
-  fill: string,
-) {
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, h, radius);
-  ctx.fillStyle = fill;
-  ctx.fill();
-}
-
-function polyline(ctx: CanvasRenderingContext2D, points: [number, number][]) {
-  ctx.beginPath();
-  for (const [index, [x, y]] of points.entries()) {
-    if (index === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
+// Build one outline from square pixels so the whole icon casts a single glow.
+function pixels(ctx: Context, weight: number, ...points: Point[]) {
+  for (let i = 1; i < points.length; i++) {
+    const [x, y] = points[i - 1];
+    const dx = points[i][0] - x;
+    const dy = points[i][1] - y;
+    const steps = Math.max(Math.abs(dx), Math.abs(dy));
+    for (let j = 0; j <= steps; j++) {
+      ctx.rect(x + Math.round(dx * j / steps), y + Math.round(dy * j / steps), weight, weight);
+    }
   }
-  ctx.stroke();
 }
 
-function randomSource(seed: number) {
-  return () => {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    return seed / 4294967296;
-  };
+function displayIcon(ctx: Context, label: string) {
+  if (!label || label === "Ny besked") {
+    pixels(ctx, 2, [0, 2], [2, 0], [28, 0], [30, 2], [30, 18], [28, 20], [2, 20], [0, 18], [0, 2]);
+    pixels(ctx, 2, [1, 2], [14, 12], [16, 12], [29, 2]);
+    pixels(ctx, 2, [1, 18], [10, 11]);
+    pixels(ctx, 2, [29, 18], [20, 11]);
+    pixels(ctx, 2, [-8, 5], [-5, 5]);
+    pixels(ctx, 2, [-12, 10], [-5, 10]);
+    pixels(ctx, 2, [-7, 15], [-5, 15]);
+  } else if (label === "Sag oprettet") {
+    pixels(ctx, 2, [0, 18], [0, 2], [2, 0], [10, 0], [14, 4], [28, 4], [30, 6], [30, 18], [28, 20], [2, 20], [0, 18]);
+    pixels(ctx, 2, [1, 8], [29, 8]);
+    pixels(ctx, 2, [20, 14], [22, 16], [26, 12]);
+  } else if (label === "Bekræftet") {
+    pixels(ctx, 4, [2, 9], [10, 17], [26, 1]);
+  } else {
+    pixels(ctx, 2, [3, 5], [5, 3], [25, 3], [27, 5], [27, 18], [25, 20], [5, 20], [3, 18], [3, 5]);
+    pixels(ctx, 2, [3, 9], [27, 9]);
+    for (const x of [9, 21]) pixels(ctx, 2, [x, 0], [x, 5]);
+    for (const x of [9, 15, 21]) ctx.rect(x, 14, 2, 2);
+  }
+  for (const [x, y] of [[37, 1], [-4, -2], [35, 18]]) {
+    pixels(ctx, 1, [x - 1, y], [x + 1, y]);
+    pixels(ctx, 1, [x, y - 1], [x, y + 1]);
+  }
+  ctx.rect(33, 6, 1, 1);
+  ctx.rect(40, 15, 1, 1);
+}
+
+function display(label: string) {
+  return texture(1024, 660, (ctx) => {
+    ctx.beginPath();
+    ctx.roundRect(0, 0, 1024, 660, 58);
+    ctx.clip();
+    const glass = ctx.createRadialGradient(512, 310, 65, 512, 310, 570);
+    glass.addColorStop(0, "#30231c");
+    glass.addColorStop(0.66, "#191917");
+    glass.addColorStop(1, "#0b0c0c");
+    ctx.fillStyle = glass;
+    ctx.fillRect(0, 0, 1024, 660);
+    // Repeat one phosphor dot instead of rasterising thousands of tiny paths.
+    const tile = document.createElement("canvas");
+    tile.width = tile.height = 12;
+    const dot = tile.getContext("2d");
+    if (dot) {
+      dot.fillStyle = "rgba(255, 195, 126, .105)";
+      dot.arc(6, 6, 2.2, 0, Math.PI * 2);
+      dot.fill();
+      ctx.fillStyle = ctx.createPattern(tile, "repeat") ?? "transparent";
+      ctx.fillRect(0, 0, 1024, 660);
+    }
+
+    ctx.save();
+    ctx.translate(label ? 512 : 548, label ? 237 : 330);
+    const pitch = label ? 13 : 18;
+    ctx.scale(pitch, pitch);
+    ctx.translate(-16, -11);
+    ctx.beginPath();
+    displayIcon(ctx, label);
+    ctx.fillStyle = "#ff8433";
+    ctx.shadowColor = "#ff4800";
+    ctx.shadowBlur = 34;
+    ctx.fill();
+    ctx.restore();
+
+    if (label) {
+      ctx.save();
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#ffb25d";
+      ctx.shadowColor = "#ff5300";
+      ctx.shadowBlur = 26;
+      ctx.font = label.startsWith("10") ? 'bold 154px "Courier New", monospace' : 'bold 100px "Courier New", monospace';
+      ctx.fillText(label, 512, 510);
+      ctx.restore();
+    }
+    ctx.fillStyle = "rgba(0, 0, 0, .13)";
+    for (let y = 0; y < 660; y += 6) ctx.fillRect(0, y, 1024, 1.5);
+    const gloss = ctx.createLinearGradient(0, 0, 245, 660);
+    gloss.addColorStop(0, "rgba(255, 254, 241, .14)");
+    gloss.addColorStop(0.48, "rgba(255, 254, 241, .035)");
+    gloss.addColorStop(0.482, "transparent");
+    ctx.fillStyle = gloss;
+    ctx.fillRect(0, 0, 1024, 660);
+  });
+}
+
+function receipt(time: string) {
+  return texture(600, 756, (ctx) => {
+    const ink = "#211f1a";
+    ctx.fillStyle = "#fffaec";
+    ctx.fillRect(0, 0, 600, 756);
+    ctx.save();
+    ctx.translate(300, 203);
+    ctx.fillStyle = "#ff6721";
+    ctx.beginPath();
+    ctx.arc(0, 0, 137, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.scale(7, 7);
+    ctx.fillStyle = ink;
+    ctx.beginPath();
+    pixels(ctx, 5, [-14, -3], [-6, 5], [9, -10]);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.fillStyle = ink;
+    if (time) {
+      ctx.textAlign = "center";
+      ctx.font = "bold 55px Arial, sans-serif";
+      ctx.fillText("Aftale bekræftet", 300, 428);
+      ctx.font = 'bold 54px "Courier New", monospace';
+      ctx.fillText("Onsdag " + time, 300, 500);
+    } else {
+      ctx.fillRect(74, 390, 452, 24);
+      ctx.fillRect(74, 439, 365, 19);
+      ctx.fillRect(74, 482, 227, 19);
+    }
+    for (let x = 74; x < 526; x += 31) ctx.fillRect(x, 552, 18, 5);
+    const widths = "2122112221222122211131222211323113212133111231223112221321312331112";
+    const unit = 452 / [...widths].reduce((sum, digit) => sum + Number(digit), 0);
+    let x = 74;
+    for (let i = 0; i < widths.length; i++) {
+      const width = Number(widths[i]) * unit;
+      if (i % 2 === 0) ctx.fillRect(x, 596, width, 87);
+      x += width;
+    }
+  });
 }
 
 export function workshopSurfaces() {
-  const random = randomSource(7183);
-  const walnut = createTexture(512, 256, (ctx) => {
-    const wash = ctx.createLinearGradient(0, 0, 0, 256);
-    wash.addColorStop(0, "#9c694e");
-    wash.addColorStop(0.27, "#79513c");
-    wash.addColorStop(0.62, "#ab7352");
-    wash.addColorStop(1, "#81543b");
-    ctx.fillStyle = wash;
-    ctx.fillRect(0, 0, 512, 256);
-    for (let i = 0; i < 300; i++) {
-      const y = random() * 256;
-      const x = random() * 660 - 148;
-      const length = 40 + random() * 550;
-      const bend = (random() - 0.5) * 19;
-      ctx.strokeStyle = random() > 0.65
-        ? `rgba(243,193,148,${random() * 0.30})`
-        : `rgba(53,23,20,${random() * 0.32})`;
-      ctx.lineWidth = 0.4 + random() * 2;
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.bezierCurveTo(x + length / 4, y + bend, x + length / 2, y - bend, x + length, y + bend / 2);
-      ctx.stroke();
-    }
-  });
-  const stone = createTexture(256, 256, (ctx) => {
-    ctx.fillStyle = "#f0dbca";
-    ctx.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 12000; i++) {
-      ctx.fillStyle = random() > 0.65
-        ? `rgba(255,253,245,${random() * 0.35})`
-        : `rgba(107,72,51,${random() * 0.19})`;
-      const size = 0.25 + random() * 2;
-      ctx.fillRect(random() * 256, random() * 256, size, size);
-    }
-  });
-  const shadow = createTexture(64, 64, (ctx) => {
-    const gradient = ctx.createRadialGradient(32, 32, 8, 32, 32, 32);
-    gradient.addColorStop(0, "rgba(57,31,19,.60)");
-    gradient.addColorStop(0.58, "rgba(57,31,19,.23)");
-    gradient.addColorStop(1, "rgba(57,31,19,0)");
-    ctx.fillStyle = gradient;
-    ctx.fillRect(0, 0, 64, 64);
-  });
-  const form = createTexture(384, 480, (ctx) => {
-    rect(ctx, 5, 5, 374, 470, 34, linen);
-    ctx.fillStyle = ink;
-    ctx.font = "600 36px Georgia, serif";
-    ctx.fillText("Forespørgsel", 40, 145);
-    ctx.font = "500 22px Arial, sans-serif";
-    ctx.fillText("Navn", 42, 195);
-    ctx.fillText("Hvad skal vi hjælpe med?", 42, 286);
-    rect(ctx, 40, 210, 304, 43, 10, sand);
-    rect(ctx, 40, 302, 304, 53, 10, sand);
-    rect(ctx, 40, 385, 304, 58, 13, ink);
-    ctx.fillStyle = linen;
-    ctx.font = "600 23px Arial, sans-serif";
-    ctx.fillText("Send forespørgsel", 94, 423);
-    ctx.strokeStyle = ink;
-    ctx.lineWidth = 4;
-    ctx.lineCap = "round";
-    ctx.strokeRect(43, 50, 64, 39);
-    polyline(ctx, [[44, 52], [75, 75], [106, 52]]);
-  });
-  const caseFile = createTexture(384, 280, (ctx) => {
-    rect(ctx, 1, 1, 382, 278, 29, linen);
-    rect(ctx, 25, 30, 64, 60, 14, "#e6d1d9");
-    ctx.fillStyle = ink;
-    ctx.font = "600 31px Georgia, serif";
-    ctx.fillText("Ny sag", 113, 70);
-    ctx.strokeStyle = ink;
-    ctx.lineWidth = 5;
-    polyline(ctx, [[39, 60], [50, 70], [70, 48]]);
-    rect(ctx, 28, 115, 274, 14, 7, sand);
-    rect(ctx, 28, 154, 315, 14, 7, sand);
-    rect(ctx, 28, 193, 228, 14, 7, sand);
-  });
-  const customer = createTexture(384, 210, (ctx) => {
-    rect(ctx, 1, 1, 382, 208, 28, "#f1dfca");
-    rect(ctx, 30, 37, 62, 58, 13, ink);
-    ctx.fillStyle = "#f6eadb";
-    ctx.beginPath();
-    ctx.arc(61, 57, 9, 0, 2 * Math.PI);
-    ctx.fill();
-    rect(ctx, 47, 69, 28, 11, 5, "#f6eadb");
-    ctx.fillStyle = ink;
-    ctx.font = "600 34px Georgia, serif";
-    ctx.fillText("Kundeoverblik", 114, 72);
-    rect(ctx, 32, 121, 260, 12, 5, "#a18569");
-    rect(ctx, 32, 154, 186, 12, 5, "#a18569");
-  });
-  const calendar = createTexture(512, 340, (ctx) => {
-    rect(ctx, 1, 1, 510, 338, 32, linen);
-    ctx.fillStyle = ink;
-    ctx.font = "600 36px Georgia, serif";
-    ctx.fillText("Kalender", 40, 72);
-    ctx.font = "500 19px Arial, sans-serif";
-    ["Man", "Tir", "Ons", "Tor", "Fre"].forEach((label, index) => {
-      ctx.fillText(label, 49 + 88 * index, 122);
-      for (let row = 0; row < 3; row++) {
-        rect(ctx, 38 + 88 * index, 142 + 54 * row, 75, 42, 10, sand);
-      }
-    });
-    ctx.font = "600 19px Arial, sans-serif";
-    ctx.fillStyle = ink;
-    ctx.fillText("10.00", 229, 224);
-    ctx.fillText("10.30", 229, 278);
-    ctx.strokeStyle = ink;
-    ctx.lineWidth = 4;
-    ctx.lineCap = "round";
-    polyline(ctx, [[454, 48], [465, 59], [454, 70]]);
-  });
-  const timeLabel = (value: string) => createTexture(128, 66, (ctx) => {
-    ctx.font = "600 32px Arial, sans-serif";
-    ctx.fillStyle = "#fff4e8";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(value, 64, 34);
-  });
-  const checklist = createTexture(432, 270, (ctx) => {
-    rect(ctx, 1, 1, 430, 268, 28, linen);
-    ctx.fillStyle = ink;
-    ctx.font = "600 35px Georgia, serif";
-    ctx.fillText("Opfølgningsopgave", 32, 71);
-    for (let row = 0; row < 2; row++) {
-      const y = 116 + row * 62;
-      rect(ctx, 35, y, 32, 32, 5, "#e6d1d9");
-      rect(ctx, 86, y + 8, 260 - 45 * row, 13, 6, sand);
-    }
-    ctx.strokeStyle = ink;
-    ctx.lineWidth = 5;
-    ctx.lineCap = "round";
-    polyline(ctx, [[42, 132], [50, 139], [63, 121]]);
-  });
+  const displays = ["", "Ny besked", "Sag oprettet", "10.00", "10.30", "Bekræftet"].map(display);
+  const receipts = ["", "10.00", "10.30"].map(receipt);
   return {
-    walnut, stone, shadow, form, caseFile, customer, calendar, checklist,
-    firstSlot: timeLabel("10.00"),
-    secondSlot: timeLabel("10.30"),
+    displays,
+    receipts,
+    dispose() {
+      for (const surface of [...displays, ...receipts]) surface.dispose();
+    },
   };
 }

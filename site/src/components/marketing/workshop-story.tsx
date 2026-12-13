@@ -2,134 +2,201 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useState } from "react";
-import { useScrollScene } from "@/components/marketing/use-scroll-scene";
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
+import type { mountWorkshop } from "@/components/workshop/scene";
 import { siteConfig } from "@/lib/site-config";
+import { Icon } from "./icon";
 
 const chapters = [
   {
-    id: "forespoergsel",
-    name: "Forespørgsel",
-    progress: 0.22,
-    title: "Forespørgslen lander ét sted",
-    description: "Kunden udfylder en formular. Oplysningerne går direkte videre, så ingen skal kopiere dem fra en mail.",
+    id: "forespoergsel", name: "Forespørgsel", icon: "mail",
+    title: "En ny besked fra Sofie",
+    description: "Sofie vil gerne booke en tid onsdag formiddag. Hun skriver sit navn, sin mail og sit ønske i en formular på jeres hjemmeside.",
   },
   {
-    id: "kundeoverblik",
-    name: "Kundeoverblik",
-    progress: 0.46,
-    title: "Find kunden, opret sagen",
-    description: "Systemet genkender kunden og opretter en sag med oplysningerne fra formularen. Medarbejderne kan gå i gang med det samme.",
+    id: "kundeoverblik", name: "Kundesag", icon: "folder",
+    title: "Alt samlet på én sag",
+    description: "Webappen finder Sofie i jeres kundesystem og opretter en sag. I kan se hendes besked sammen med tidligere aftaler uden at kopiere noget fra indbakken.",
   },
   {
-    id: "aftale",
-    name: "Aftale",
-    progress: 0.72,
-    title: "Find en tid, der passer",
-    description: "Systemet tjekker kalenderen. Prøv at ændre den første tids status, og se, hvilken tid systemet vælger.",
+    id: "aftale", name: "Kalender", icon: "calendar",
+    title: "Hvilken tid er ledig?",
+    description: "Kalenderen tjekker onsdag formiddag. Prøv at ændre, om kl. 10.00 er ledig.",
   },
   {
-    id: "opfoelgning",
-    name: "Opfølgning",
-    progress: 1,
-    title: "Alle får det, de skal bruge",
-    description: "Kunden får sin invitation. Medarbejderen får en opgave med de oplysninger, der er nødvendige for at følge op.",
+    id: "opfoelgning", name: "Bekræftelse", icon: "check",
+    title: "Aftalen er på plads",
+    description: "Sofie får en bekræftelse på mail. I får en aftale i kalenderen og en opgave på kundesagen.",
   },
 ] as const;
 
-const frames = ["/workshop/overview.webp", ...chapters.map(({ id }) => "/workshop/" + id + ".webp")];
+const subscribe = (notify: () => void) => {
+  window.addEventListener("hashchange", notify);
+  return () => window.removeEventListener("hashchange", notify);
+};
+const readStep = () => chapters.findIndex(({ id }) => location.hash === "#" + id) + 1;
+const initialStep = () => 0;
+const motionQuery = "(prefers-reduced-motion: reduce)";
+const listenToMotion = (notify: () => void) => {
+  const preference = window.matchMedia(motionQuery);
+  preference.addEventListener("change", notify);
+  return () => preference.removeEventListener("change", notify);
+};
+const prefersStill = () => window.matchMedia(motionQuery).matches;
+const staticPreview = () => true;
 
-async function loadWorkshop(canvas: HTMLCanvasElement, onUnavailable: () => void) {
-  const { mountWorkshop } = await import("@/components/workshop/scene");
-  return mountWorkshop(canvas, onUnavailable);
+function Machine({ step, occupied }: { step: number; occupied: boolean }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const scene = useRef<ReturnType<typeof mountWorkshop> | null>(null);
+  const pointer = useRef<number | null>(null);
+  const [unavailable, setUnavailable] = useState(false);
+  const [live, setLive] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const [inside, setInside] = useState(false);
+  const reduced = useSyncExternalStore(listenToMotion, prefersStill, staticPreview);
+  const peek = step === 0 && inside;
+  const still = step === 0 ? (peek ? "indeni" : "overview") : chapters[step - 1].id + (occupied && step >= 3 ? "-optaget" : "");
+  const selectCurrent = useEffectEvent(() => scene.current?.select(step, occupied, peek));
+
+  useEffect(() => {
+    const element = canvas.current;
+    if (!element || reduced || unavailable || paused) return;
+    let cancelled = false;
+    const fail = () => { if (!cancelled) setUnavailable(true); };
+    import("@/components/workshop/scene").then(({ mountWorkshop }) => {
+      if (cancelled) return;
+      scene.current = mountWorkshop(element, fail, () => { if (!cancelled) setLive(true); });
+      selectCurrent();
+    }).catch(fail);
+    return () => {
+      cancelled = true;
+      scene.current?.dispose();
+      scene.current = null;
+      setLive(false);
+    };
+  }, [reduced, unavailable, paused]);
+
+  useEffect(() => {
+    scene.current?.select(step, occupied, peek);
+  }, [step, occupied, peek]);
+
+  return (
+    <figure className="machine" data-renderer={live ? "webgl" : "still"}>
+      <div className="machine-stage">
+        {!live && <Image src={"/workshop/" + still + ".webp"} alt="" fill sizes="(max-width: 800px) 100vw, 58vw" unoptimized preload />}
+        <canvas
+          ref={canvas} aria-hidden="true"
+          onPointerDown={(event) => {
+            if (!live || !event.isPrimary) return;
+            pointer.current = event.clientX;
+            event.currentTarget.setPointerCapture(event.pointerId);
+          }}
+          onPointerMove={(event) => {
+            if (!live || !event.isPrimary) return;
+            if (pointer.current !== null) {
+              scene.current?.rotate((pointer.current - event.clientX) * 0.39);
+              pointer.current = event.clientX;
+            } else if (event.pointerType === "mouse") {
+              const box = event.currentTarget.getBoundingClientRect();
+              scene.current?.look((event.clientX - box.left) * 2 / box.width - 1, (event.clientY - box.top) * 2 / box.height - 1);
+            }
+          }}
+          onLostPointerCapture={() => { pointer.current = null; }}
+          onPointerLeave={() => scene.current?.look(0, 0)}
+        />
+      </div>
+      <figcaption className="machine-caption">
+        {live && (
+          <button type="button" className="machine-turn" title="Klik, brug piletasterne eller træk i maskinen"
+            onClick={() => scene.current?.turn()}
+            onKeyDown={(event) => {
+              if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+                event.preventDefault();
+                scene.current?.rotate(event.key === "ArrowLeft" ? -16 : 16);
+              }
+            }}>
+            <Icon name="turn" /> Drej modellen
+          </button>
+        )}
+        {step === 0 && (
+          <button type="button" className="machine-peek" aria-pressed={peek} onClick={() => setInside(!inside)}>
+            <Icon name="layers" />{peek ? "Saml igen" : "Se indeni"}
+          </button>
+        )}
+        {!reduced && !unavailable && (
+          <button type="button" className="machine-motion" onClick={() => setPaused(!paused)}
+            aria-label={paused ? "Vis 3D" : "Vis stillbilleder"} title={paused ? "Vis 3D" : "Vis stillbilleder"}>
+            <Icon name={paused ? "play" : "pause"} />{paused && "Vis 3D"}
+          </button>
+        )}
+      </figcaption>
+    </figure>
+  );
 }
 
 export function WorkshopStory() {
-  const {
-    active, canvas, intro, live, sections, stage, staticView, setSceneState, toggleStaticView,
-  } = useScrollScene(chapters, loadWorkshop, false);
+  const step = useSyncExternalStore(subscribe, readStep, initialStep);
   const [occupied, setOccupied] = useState(false);
-
-  function selectScenario(nextOccupied: boolean) {
-    setOccupied(nextOccupied);
-    setSceneState(nextOccupied);
-  }
-
-  const calendarStill = occupied ? "/workshop/aftale-optaget.webp" : frames[3];
-
+  const chapter = chapters[step - 1];
+  const time = occupied ? "10.30" : "10.00";
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (step) heading.current?.focus({ preventScroll: true });
+  }, [step]);
   return (
-    <section className="workshop" aria-labelledby="forside-titel">
-      <div ref={intro} className="workshop-intro editorial-shell">
-        <div className="workshop-opening-copy">
-          <div className="hero-rule" aria-hidden="true" />
-          <h1 id="forside-titel">Software der gør hverdagen lettere<span>.</span></h1>
-          <p>Jeg bygger webapps, kobler dine systemer sammen og holder løsningen i drift.</p>
-          <div className="workshop-cta">
-            <Link href={siteConfig.bookingUrl} className="primary-action">Book et gratis intromøde</Link>
-            <span>30 min. på Teams</span>
+    <section className="workbench editorial-shell" aria-labelledby="forside-titel" id="start">
+      {chapters.map(({ id }) => <span className="demo-anchor" key={id} id={id} />)}
+      <div className="workbench-main">
+        <div className="workbench-copy">
+          <div className={chapter ? "sr-only" : undefined}>
+            <h1 id="forside-titel">Færre klik.<br /><span>Mere tid.</span></h1>
+            <p>Jeg bygger webapps og forbinder jeres systemer, så I slipper for at taste de samme oplysninger to gange.</p>
           </div>
-          <div className="hero-links">
-            <a className="text-link" href="#forespoergsel">Følg automatiseringen <span aria-hidden="true">↓</span></a>
-            <a className="text-link" href="#ydelser">Gå til ydelser</a>
-          </div>
-        </div>
-      </div>
-      <figure ref={stage} className="workshop-stage" data-renderer={live ? "webgl" : "still"} data-chapter={active}>
-        <figcaption className="editorial-kicker">Eksempel på en automatisering</figcaption>
-        <div className="workshop-visual" aria-hidden="true">
-          <Image src={frames[0]} alt="" fill sizes="100vw" preload className="workshop-poster workshop-overview" />
-          {!live && active >= 0 && (
-            <Image src={active === 2 ? calendarStill : frames[active + 1]} alt="" fill sizes="100vw" className="workshop-poster workshop-frame" />
-          )}
-          <canvas ref={canvas} className="workshop-canvas" />
-        </div>
-        <div className="workshop-controls">
-          <nav className="workshop-steps" aria-label="Trin i eksemplet">
-            {chapters.map(({ id, name }, index) => (
-              <a key={id} href={"#" + id} aria-current={active === index ? "step" : undefined}>
-                <span aria-hidden="true">{index + 1}.</span> {name}
-              </a>
-            ))}
-          </nav>
-          <span className="workshop-progress" aria-hidden="true" />
-          <button
-            type="button"
-            className="motion-toggle text-link"
-            onClick={toggleStaticView}
-          >
-            {staticView ? "Vis 3D" : "Vis stillbilleder"}
-          </button>
-        </div>
-      </figure>
-      <div className="workshop-chapters">
-        {chapters.map((chapter, index) => (
-          <article key={chapter.id} id={chapter.id} className="workshop-chapter editorial-shell" data-scroll-section tabIndex={-1} ref={(element) => { sections.current[index] = element; }}>
-            <div className="workshop-chapter-frame">
-              <div className="workshop-copy">
-                <p className="editorial-kicker">0{index + 1} / {chapter.name}</p>
-                <h2>{chapter.title}</h2>
-                <p>{chapter.description}</p>
-                {chapter.id === "aftale" && (
-                  <fieldset className="workshop-scenario">
-                    <legend>Prøv kalenderen</legend>
-                    <div>
-                      <button type="button" aria-pressed={!occupied} onClick={() => selectScenario(false)}>Tiden er ledig</button>
-                      <button type="button" aria-pressed={occupied} onClick={() => selectScenario(true)}>Tiden er optaget</button>
-                    </div>
-                    <p aria-live="polite">{occupied ? "Kl. 10.00 er optaget. Næste ledige tid, kl. 10.30, bliver valgt." : "Kl. 10.00 er ledig. Aftalen kan bookes med det samme."}</p>
-                  </fieldset>
-                )}
-                {chapter.id === "opfoelgning" && (
-                  <div className="workshop-end">
-                    <p>Hvad vil du gerne automatisere?</p>
-                    <Link className="primary-action" href={siteConfig.bookingUrl}>Book et gratis intromøde</Link>
-                  </div>
-                )}
-              </div>
+          {!chapter ? (
+            <div className="home-actions">
+              <Link className="primary-action" href={siteConfig.bookingUrl}><span>Book <span className="wide-copy">et </span>gratis <span className="wide-copy">intro</span>møde</span> <Icon name="diagonal" /></Link>
+              <a className="demo-link" href="#forespoergsel"><Icon name="play" /> Prøv 3D-demo</a>
             </div>
-          </article>
-        ))}
+          ) : (
+            <div className="demo-copy">
+              <div className="demo-meta">
+                <a href="#start"><Icon name="back" /> Tilbage</a>
+                <span>Trin {step} af 4</span>
+              </div>
+              <div>
+                <h2 ref={heading} tabIndex={-1}>{chapter.title}</h2>
+                <p>{step === 4 ? "Sofie får en mail, der bekræfter tiden onsdag kl. " + time + ". I får en aftale i kalenderen og en opgave på kundesagen." : chapter.description}</p>
+              </div>
+              {step === 3 && (
+                <fieldset className="demo-switch">
+                  <legend className="sr-only">Status for kl. 10.00</legend>
+                  <button type="button" aria-pressed={!occupied} onClick={() => setOccupied(false)}>Tiden er ledig</button>
+                  <button type="button" aria-pressed={occupied} onClick={() => setOccupied(true)}>Tiden er optaget</button>
+                  <p aria-live="polite">Sofie får tiden kl. {time}.</p>
+                </fieldset>
+              )}
+              {step === 4
+                ? <Link className="primary-action" href={siteConfig.bookingUrl}>Book et gratis intromøde <Icon name="diagonal" /></Link>
+                : <a className="primary-action" href={"#" + chapters[step].id}>Næste trin <Icon name="next" /></a>}
+            </div>
+          )}
+        </div>
+        <Machine step={step} occupied={occupied} />
       </div>
+      <nav className="demo-index" aria-label="Fra besked til aftale">
+        <h2>Fra besked til aftale</h2>
+        <ol>
+          {chapters.map(({ id, name, icon }, index) => (
+            <li key={id}>
+              <a href={"#" + id} aria-current={step === index + 1 ? "step" : undefined}>
+                <span><Icon name={icon} /></span>{name}
+              </a>
+              {index !== 3 && <Icon name="next" />}
+            </li>
+          ))}
+        </ol>
+      </nav>
+      <noscript><ol>{chapters.map(({ id, description }) => <li key={id}>{description}</li>)}</ol></noscript>
     </section>
   );
 }

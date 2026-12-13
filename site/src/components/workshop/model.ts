@@ -1,399 +1,325 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import { ink, workshopSurfaces } from "./surfaces";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { createBoard } from "./board";
+import { workshopSurfaces } from "./surfaces";
 
 type Point = [number, number, number];
+type Paint = (ctx: CanvasRenderingContext2D) => void;
+
+function decal(width: number, height: number, paint: Paint) {
+  const panel = document.createElement("canvas");
+  panel.width = width;
+  panel.height = height;
+  const ctx = panel.getContext("2d")!;
+  paint(ctx);
+  const texture = new THREE.CanvasTexture(panel);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  return texture;
+}
+
+// Consolidate the fixed trim of each moving part into one draw call per finish.
+function batch(part: THREE.Group) {
+  const groups = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  for (const piece of [...part.children]) {
+    if (!(piece instanceof THREE.Mesh) || piece.material.transparent) continue;
+    const geometry = piece.geometry.index ? piece.geometry.toNonIndexed() : piece.geometry;
+    if (piece.geometry !== geometry) piece.geometry.dispose();
+    piece.updateMatrix();
+    geometry.applyMatrix4(piece.matrix);
+    if (!groups.has(piece.material)) groups.set(piece.material, []);
+    groups.get(piece.material)!.push(geometry);
+    part.remove(piece);
+  }
+  for (const [material, geometries] of groups) {
+    const mesh = new THREE.Mesh(mergeGeometries(geometries), material);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    part.add(mesh);
+    geometries.forEach((g) => g.dispose());
+  }
+}
 
 export function createWorkshopModel() {
   const root = new THREE.Group();
   const surfaces = workshopSurfaces();
-  const geometries = new Set<THREE.BufferGeometry>();
-  const materials = new Set<THREE.Material>();
-  const matte = (color: string, options: THREE.MeshStandardMaterialParameters = {}) => {
-    const material = new THREE.MeshStandardMaterial({ color, roughness: 0.61, ...options });
-    materials.add(material);
-    return material;
+  const textures: THREE.Texture[] = [];
+  const board = createBoard();
+  const finish = (color: string, roughness = 0.42, metalness = 0) =>
+    new THREE.MeshStandardMaterial({ color, roughness, metalness });
+  const enamel = finish("#f6f1e4");
+  const shell = finish("#e3ded0", 0.48);
+  const edge = finish("#c4bdaa", 0.55);
+  const dark = finish("#262729", 0.36, 0.12);
+  const rubber = finish("#15161a", 0.65);
+  const graphite = finish("#414244", 0.31, 0.24);
+  const steel = finish("#bababb", 0.24, 0.88);
+  const blaze = finish("#ff5405", 0.31);
+  const cord = finish("#ff5808", 0.37);
+  const copper = finish("#c63807", 0.31, 0.24);
+  const lamp = finish("#ff7117");
+  lamp.emissive.set("#ff5e09");
+  const unlit = finish("#9b4924");
+  const print = (texture: THREE.Texture) => {
+    textures.push(texture);
+    return new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, toneMapped: false });
   };
-  const porcelain = matte("#f3decb", { map: surfaces.stone, roughness: 0.69 });
-  const walnut = matte("#fff6ed", { map: surfaces.walnut, roughness: 0.47 });
-  const ivory = matte("#f6e1ca", { roughness: 0.45 });
-  const paper = matte("#fff3df", { roughness: 0.78 });
-  const cream = matte("#d0aa90");
-  const brown = matte("#553427", { roughness: 0.55 });
-  const fileBeige = matte("#b88056");
-  const fileTan = matte("#d1a176");
-  const fileAccent = matte("#9f694e");
-  const copper = matte("#c78e68", { metalness: 0.72, roughness: 0.29 });
-  const dark = new THREE.MeshPhysicalMaterial({
-    color: ink,
-    metalness: 0.14,
-    roughness: 0.36,
-    clearcoat: 0.55,
-    clearcoatRoughness: 0.24,
-  });
-  materials.add(dark);
-  const conveyor = matte("#533b42", { roughness: 0.89 });
-  const red = matte("#b43d27", { roughness: 0.62 });
-  const redEdge = matte("#b24e36");
-  const cordLight = matte("#e76b34", { emissive: "#ff541f", emissiveIntensity: 0.48 });
-  const selected = matte("#503654", { emissive: "#402747", emissiveIntensity: 0.14 });
-  const glass = new THREE.MeshPhysicalMaterial({
-    color: "#d7a886",
-    roughness: 0.30,
-    clearcoat: 0.9,
-    clearcoatRoughness: 0.16,
-    transparent: true,
-    opacity: 0.40,
-    depthWrite: false,
-  });
-  materials.add(glass);
-  const glassRim = new THREE.MeshPhysicalMaterial({
-    color: "#a8755c",
-    metalness: 0.08,
-    roughness: 0.28,
-    clearcoat: 0.85,
-    transparent: true,
-    opacity: 0.39,
-    depthWrite: false,
-  });
-  materials.add(glassRim);
 
-  function mesh(geometry: THREE.BufferGeometry, material: THREE.Material, parent: THREE.Group, point: Point) {
+  function group(parent: THREE.Group, x = 0, y = 0, z = 0) {
+    const part = new THREE.Group();
+    part.position.set(x, y, z);
+    parent.add(part);
+    return part;
+  }
+  function mesh(parent: THREE.Group, geometry: THREE.BufferGeometry, material: THREE.Material, at: Point) {
     const piece = new THREE.Mesh(geometry, material);
-    piece.position.set(...point);
-    piece.castShadow = !material.transparent;
-    piece.receiveShadow = true;
-    geometries.add(geometry);
+    piece.position.set(...at);
     parent.add(piece);
     return piece;
   }
-
-  function box(
-    parent: THREE.Group, material: THREE.Material,
-    size: Point, point: Point, bevel = 0.06, smooth = 2,
-  ) {
-    const geometry = bevel > 0
-      ? new RoundedBoxGeometry(...size, smooth, bevel)
-      : new THREE.BoxGeometry(...size);
-    return mesh(geometry, material, parent, point);
+  function box(part: THREE.Group, material: THREE.Material, size: Point, at: Point, radius = 0.04) {
+    const geometry = radius ? new RoundedBoxGeometry(...size, radius > 0.1 ? 4 : 2, radius) : new THREE.BoxGeometry(...size);
+    return mesh(part, geometry, material, at);
+  }
+  function wheel(part: THREE.Group, material: THREE.Material, radius: number, depth: number, at: Point, axis: "x" | "y" | "z" = "z") {
+    const piece = mesh(part, new THREE.CylinderGeometry(radius, radius, depth, radius > 0.25 ? 64 : 24), material, at);
+    if (axis === "z") piece.rotation.x = Math.PI / 2;
+    if (axis === "x") piece.rotation.z = Math.PI / 2;
+    return piece;
+  }
+  function plane(part: THREE.Group, material: THREE.Material, width: number, height: number, at: Point) {
+    return mesh(part, new THREE.PlaneGeometry(width, height), material, at);
+  }
+  function cable(part: THREE.Group, points: Point[], material: THREE.Material, radius: number) {
+    const curve = new THREE.CatmullRomCurve3(points.map(([x, y, z]) => new THREE.Vector3(x, y, z)));
+    // Both paths start at the jack. Only the free loop moves, keeping the cable gauge constant.
+    const tucked = new THREE.CatmullRomCurve3(curve.points.map(({ x, y, z }, i) => {
+      const offset = Math.max(0, Math.abs(x) - 2.75);
+      return new THREE.Vector3(x - Math.sign(x) * offset * 0.53, y, z - (x < 0 && i > 1 ? 0.44 : 0));
+    }));
+    const segments = points.length * 10;
+    const tube = new THREE.TubeGeometry(curve, segments, radius, 16);
+    const contracted = new THREE.TubeGeometry(tucked, segments, radius, 16);
+    tube.morphAttributes.position = [contracted.attributes.position];
+    tube.morphAttributes.normal = [contracted.attributes.normal];
+    const wire = mesh(part, tube, material, [0, 0, 0]);
+    wire.castShadow = true;
+    wire.receiveShadow = true;
+    return wire;
   }
 
-  function cylinder(parent: THREE.Group, material: THREE.Material, radius: number, height: number, point: Point) {
-    return mesh(new THREE.CylinderGeometry(radius, radius, height, 20), material, parent, point);
-  }
+  const body = group(root);
+  const face = group(root);
+  const knob = group(face, 1.48, 0.23, 1.64);
+  const keys = group(face, -0.7, -1.06, 1.59);
+  root.add(board.root);
 
-  function group(parent: THREE.Group, point: Point, rotation = 0) {
-    const child = new THREE.Group();
-    child.position.set(...point);
-    child.rotation.y = rotation;
-    parent.add(child);
-    return child;
-  }
-
-  function inset(
-    parent: THREE.Group, texture: THREE.CanvasTexture,
-    width: number, height: number, point: Point,
-  ) {
-    // Graphics printed on the model remain legible as the camera gets close.
-    const material = new THREE.MeshBasicMaterial({
-      map: texture, toneMapped: false, alphaTest: 0.45, polygonOffset: true, polygonOffsetFactor: -1,
-    });
-    materials.add(material);
-    const panel = mesh(new THREE.PlaneGeometry(width, height), material, parent, point);
-    panel.castShadow = false;
-    panel.receiveShadow = false;
-    return panel;
-  }
-
-  function plinth(parent: THREE.Group, width: number, depth: number, material = walnut) {
-    box(parent, material, [width, 0.20, depth], [0, 0.13, 0], 0.10);
-    box(parent, brown, [width - 0.08, 0.045, depth - 0.08], [0, 0.04, 0], 0.022, 1);
-  }
-
-  function tube(parent: THREE.Group, path: THREE.Curve<THREE.Vector3>, radius: number, material: THREE.Material, segments: number) {
-    return mesh(new THREE.TubeGeometry(path, segments, radius, 7, false), material, parent, [0, 0, 0]);
-  }
-
-  function line(parent: THREE.Group, points: Point[], radius: number, material: THREE.Material) {
-    const path = new THREE.CurvePath<THREE.Vector3>();
-    for (let i = 1; i < points.length; i++) {
-      path.add(new THREE.LineCurve3(new THREE.Vector3(...points[i - 1]), new THREE.Vector3(...points[i])));
-    }
-    return tube(parent, path, radius, material, points.length - 1);
-  }
-
-  function track(points: Point[]) {
-    const curve = new THREE.CatmullRomCurve3(points.map((point) => new THREE.Vector3(...point)));
-    tube(root, curve, 0.054, red, 54);
-    return curve;
-  }
-
-  function badge(parent: THREE.Group, x: number, y: number, z: number, radius = 0.16) {
-    const mark = group(parent, [x, y, z]);
-    const disc = cylinder(mark, dark, radius, 0.07, [0, 0, 0]);
-    disc.rotation.x = Math.PI / 2;
-    line(mark, [[-0.074, 0, 0.043], [-0.022, -0.053, 0.043], [0.077, 0.064, 0.043]], 0.017, ivory);
-    return mark;
-  }
-
-  const contact = new THREE.MeshBasicMaterial({ map: surfaces.shadow, transparent: true, depthWrite: false });
-  materials.add(contact);
-  const ambientShadow = mesh(new THREE.PlaneGeometry(13.8, 9.1), contact, root, [0.25, -0.546, 0.2]);
-  ambientShadow.rotation.x = -Math.PI / 2;
-  ambientShadow.receiveShadow = false;
-  box(root, walnut, [9.55, 0.26, 6.40], [0, -0.38, 0], 0.13, 3);
-  box(root, porcelain, [9.6, 0.32, 6.45], [0, -0.15, 0], 0.16, 3);
-  box(root, copper, [9.46, 0.025, 6.31], [0, -0.32, 0], 0.012, 2);
-  box(root, brown, [9.2, 0.045, 6.05], [0, -0.52, 0], 0.021, 2);
-
-  const inquiry = group(root, [-3.35, 0, -0.83], -0.20);
-  plinth(inquiry, 1.88, 1.10);
-  const inquiryScreen = group(inquiry, [0, 1.52, -0.06]);
-  inquiryScreen.rotation.x = -0.08;
-  box(inquiryScreen, glass, [1.67, 2.56, 0.24], [0, 0, 0], 0.10, 3);
-  box(inquiryScreen, glassRim, [1.61, 2.51, 0.18], [0, 0, -0.07], 0.08, 3);
-  inset(inquiryScreen, surfaces.form, 1.31, 1.94, [0, -0.08, 0.125]);
-  for (const x of [-0.52, -0.38, -0.24]) {
-    const dot = cylinder(inquiryScreen, copper, 0.037, 0.022, [x, 1.05, 0.135]);
-    dot.rotation.x = Math.PI / 2;
-  }
-  for (const x of [-0.57, 0.57]) {
-    cylinder(inquiry, copper, 0.09, 0.21, [x, 0.31, -0.06]);
-  }
-
-  const rail = group(root, [-0.88, 0, -0.89]);
-  box(rail, brown, [4.65, 0.18, 0.83], [0.13, 0.26, 0], 0.07, 2);
-  box(rail, conveyor, [4.57, 0.09, 0.71], [0.13, 0.40, 0], 0.04);
-  for (const z of [-0.44, 0.44]) {
-    box(rail, copper, [4.65, 0.12, 0.10], [0.13, 0.38, z], 0.039);
-    for (const x of [-2.03, -1.56, 1.39, 1.88, 2.23]) {
-      const bolt = cylinder(rail, ivory, 0.042, 0.032, [x, 0.38, z * 1.13]);
-      bolt.rotation.x = Math.PI / 2;
+  // The keyboard, display and controller ride on the removable front panel.
+  box(body, shell, [4.68, 3.04, 2.31], [0, 0, -0.345], 0.265);
+  box(body, edge, [4.62, 2.98, 0.2], [0, 0, 0.76], 0.095);
+  box(body, rubber, [4.57, 2.93, 0.125], [0, 0, 0.84], 0.06);
+  box(body, graphite, [4.29, 2.67, 0.16], [0, 0, 0.84], 0.078);
+  box(face, enamel, [4.71, 3.09, 0.79], [0, 0, 1.22], 0.24);
+  box(face, edge, [4.61, 2.99, 0.18], [0, 0, 0.935], 0.09);
+  box(face, rubber, [4.19, 2.62, 0.09], [0, 0, 0.839]);
+  for (const x of [-1.76, 1.76]) {
+    for (const z of [-1.02, 1.13]) {
+      wheel(z > 0 ? face : body, rubber, 0.29, 0.23, [x, -1.58, z], "y");
     }
   }
-  for (const x of [-1.6, -1.20, 1.32, 1.72]) {
-    box(rail, copper, [0.017, 0.007, 0.52], [x, 0.448, 0], 0);
-  }
 
-  const engine = group(root, [-1.00, 0, -0.88], -0.04);
-  plinth(engine, 2.12, 1.76);
-  // Three solid pieces form a tunnel through the hub, leaving the conveyor visible.
-  for (const z of [-0.63, 0.63]) {
-    box(engine, dark, [1.72, 1.19, 0.42], [0, 0.84, z], 0.16, 3);
-  }
-  box(engine, dark, [1.72, 0.66, 1.68], [0, 1.66, 0], 0.20, 4);
-  box(engine, copper, [1.46, 0.077, 0.89], [0, 1.305, 0], 0.033);
-  box(engine, cordLight, [1.24, 0.029, 0.17], [0, 1.255, 0], 0.012, 1);
-  for (const z of [-0.46, -0.31, -0.16]) {
-    box(engine, copper, [0.36, 0.022, 0.034], [-0.36, 1.994, z], 0.009, 1);
-  }
-  const hubPlate = box(engine, copper, [0.68, 0.49, 0.048], [0, 1.68, 0.842], 0.024);
-  hubPlate.castShadow = false;
-  box(engine, dark, [0.61, 0.41, 0.053], [0, 1.68, 0.867], 0.026);
-  const gearShape = new THREE.Shape();
-  for (let step = 0; step <= 32; step++) {
-    const angle = step * Math.PI * 2 / 32;
-    const radius = step % 4 < 2 ? 0.157 : 0.126;
-    const x = Math.cos(angle) * radius;
-    const y = Math.sin(angle) * radius;
-    if (step === 0) gearShape.moveTo(x, y);
-    else gearShape.lineTo(x, y);
-  }
-  const gearHole = new THREE.Path();
-  gearHole.absarc(0, 0, 0.057, 0, 2 * Math.PI, true);
-  gearShape.holes.push(gearHole);
-  const gear = mesh(new THREE.ShapeGeometry(gearShape, 12), ivory, engine, [0, 1.68, 0.90]);
-  const hubSocket = cylinder(engine, copper, 0.17, 0.075, [0.25, 2.02, 0.07]);
-  hubSocket.castShadow = true;
-  cylinder(engine, cordLight, 0.098, 0.03, [0.25, 2.067, 0.07]);
+  box(face, edge, [2.91, 1.99, 0.17], [-0.66, 0.245, 1.617], 0.085);
+  box(face, dark, [2.85, 1.94, 0.3], [-0.66, 0.245, 1.605], 0.149);
+  box(face, graphite, [2.6, 1.715, 0.12], [-0.66, 0.245, 1.706], 0.06);
+  box(face, rubber, [2.565, 1.68, 0.12], [-0.66, 0.245, 1.715], 0.058);
+  const screen = new THREE.MeshBasicMaterial({
+    map: surfaces.displays[0], transparent: true, toneMapped: false, depthWrite: false,
+  });
+  const monitor = plane(face, screen, 2.485, 1.603, [-0.66, 0.245, 1.78]);
+  const beam = new THREE.MeshBasicMaterial({
+    color: "#ff914c", transparent: true, blending: THREE.AdditiveBlending, opacity: 0.15, depthWrite: false,
+  });
+  const scan = plane(face, beam, 2.35, 0.055, [-0.66, 0.25, 1.79]);
 
-  const filing = group(root, [1.82, 0, -1.63], -0.07);
-  plinth(filing, 2.06, 1.44);
-  box(filing, cream, [1.83, 0.08, 1.19], [0, 0.25, 0], 0.034);
-  for (const x of [-0.93, 0.93]) {
-    box(filing, glass, [0.087, 0.70, 1.23], [x, 0.61, 0], 0.04, 3);
+  box(face, dark, [2.70, 0.36, 0.09], [-0.70, -1.065, 1.615], 0.042);
+  for (let k = 0; k < 6; k++) {
+    const x = -1.10 + k * 0.44;
+    box(keys, k === 0 ? blaze : k === 5 ? graphite : shell, [0.405, 0.283, 0.246], [x, 0, 0.12], 0.046);
+    box(keys, k === 0 || k === 5 ? enamel : graphite, [0.11, 0.024, 0.01], [x, 0.015, 0.244], 0);
   }
-  box(filing, glassRim, [1.89, 0.55, 0.085], [0, 0.51, 0.58], 0.041, 3);
-  const folders: THREE.Group[] = [];
-  for (let index = 0; index < 5; index++) {
-    const folder = group(filing, [0, 0.61 + 0.045 * (4 - index), -0.47 + index * 0.19]);
-    folder.rotation.x = -0.12;
-    box(folder, index % 2 === 0 ? fileTan : fileBeige, [1.38, 0.70, 0.105], [0, 0, 0], 0.052, 3);
-    box(folder, fileAccent, [0.48, 0.15, 0.10], [-0.38 + (index % 3) * 0.30, 0.34, -0.005], 0.045);
-    folders.push(folder);
+  wheel(face, edge, 0.514, 0.045, [1.48, 0.23, 1.627]);
+  wheel(face, rubber, 0.482, 0.09, [1.48, 0.23, 1.66]);
+  const spindle = wheel(group(face), steel, 0.093, 0.54, [1.48, 0.23, 1.91]);
+  wheel(knob, copper, 0.407, 0.28, [0, 0, 0.167]);
+  wheel(knob, blaze, 0.395, 0.313, [0, 0, 0.164]);
+  wheel(knob, blaze, 0.353, 0.02, [0, 0, 0.322]);
+  for (let i = 0; i < 52; i++) {
+    const a = i * Math.PI / 26;
+    box(knob, blaze, [0.037, 0.044, 0.25], [0.401 * Math.sin(a), 0.401 * Math.cos(a), 0.179], 0.009).rotation.z = -a;
   }
-  const existingCustomer = inset(folders[4], surfaces.customer, 1.22, 0.61, [0, 0, 0.056]);
-  const newCase = inset(folders[4], surfaces.caseFile, 0.87, 0.56, [0, 0, 0.058]);
-  const inquiryCard = group(root, [0, 0, 0]);
-  box(inquiryCard, paper, [0.70, 0.12, 0.48], [0, 0, 0], 0.045);
-  const cardFace = inset(inquiryCard, surfaces.caseFile, 0.62, 0.41, [0, 0.062, 0]);
-  cardFace.rotation.x = -Math.PI / 2;
-  const cardRoute = new THREE.CatmullRomCurve3([
-    [-3.20, 1.04, -0.39], [-2.80, 0.62, -0.78], [-1.84, 0.53, -0.86],
-    [-0.46, 0.53, -0.86], [0.75, 0.64, -0.95], [1.78, 1.03, -1.11],
-  ].map((point) => new THREE.Vector3(...point)));
-
-  const calendar = group(root, [-1.94, 0, 1.78], -0.12);
-  plinth(calendar, 2.64, 1.45);
-  const calendarScreen = group(calendar, [0, 1.03, -0.07]);
-  box(calendarScreen, glass, [2.40, 1.53, 0.21], [0, 0, 0], 0.102, 4);
-  box(calendarScreen, glassRim, [2.32, 1.45, 0.14], [0, 0, -0.08], 0.067, 3);
-  inset(calendarScreen, surfaces.calendar, 2.15, 1.35, [0, 0, 0.111]);
-  const timeBlock = group(calendarScreen, [-0.019, -0.188, 0.145]);
-  box(timeBlock, selected, [0.305, 0.16, 0.026], [0, 0, 0], 0.012).castShadow = false;
-  const firstSlot = inset(timeBlock, surfaces.firstSlot, 0.28, 0.144, [0, 0, 0.016]);
-  const secondSlot = inset(timeBlock, surfaces.secondSlot, 0.28, 0.144, [0, 0, 0.016]);
-  const timeConflict = group(calendarScreen, [-0.019, -0.188, 0.144]);
-  box(timeConflict, redEdge, [0.305, 0.16, 0.026], [0, 0, 0], 0.012).castShadow = false;
-  inset(timeConflict, surfaces.firstSlot, 0.28, 0.144, [0, 0, 0.016]);
-  const bookedMark = badge(calendarScreen, 0.81, 0.46, 0.123, 0.102);
-  bookedMark.scale.setScalar(0.82);
-  for (const x of [-0.86, 0.86]) {
-    cylinder(calendar, copper, 0.078, 0.19, [x, 0.29, 0.14]);
+  box(knob, rubber, [0.036, 0.177, 0.014], [0, 0.24, 0.336], 0.006);
+  for (let i = -10; i <= 10; i++) {
+    const a = i * 0.235;
+    box(face, graphite, [0.016, i % 5 === 0 ? 0.103 : 0.052, 0.009],
+      [1.48 + 0.6 * Math.sin(a), 0.23 + 0.6 * Math.cos(a), 1.618], 0).rotation.z = -a;
   }
-
-  const envelopeStation = group(root, [3.45, 0, 0.46], -0.26);
-  plinth(envelopeStation, 1.92, 1.12, porcelain);
-  const envelope = group(envelopeStation, [0, 0.84, -0.03]);
-  box(envelope, glass, [1.72, 1.06, 0.19], [0, 0, 0], 0.092, 3);
-  box(envelope, paper, [1.56, 0.92, 0.091], [0, 0, 0.04], 0.041, 3);
-  line(envelope, [[-0.72, 0.34, 0.097], [0, -0.17, 0.104], [0.72, 0.34, 0.097]], 0.016, cream);
-  line(envelope, [[-0.71, -0.38, 0.096], [-0.32, 0.01, 0.096]], 0.012, cream);
-  line(envelope, [[0.71, -0.38, 0.096], [0.32, 0.01, 0.096]], 0.012, cream);
-  const seal = badge(envelope, 0, -0.14, 0.13);
-
-  const taskStation = group(root, [3.30, 0, 2.04], -0.25);
-  plinth(taskStation, 2.00, 1.03);
-  const task = group(taskStation, [0, 0.64, 0]);
-  task.rotation.x = -0.32;
-  box(task, glassRim, [1.86, 0.93, 0.17], [0, 0, 0], 0.08, 3);
-  inset(task, surfaces.checklist, 1.70, 0.78, [0, 0, 0.09]);
-
-  const mainCord = track([
-    [-2.43, 0.18, -0.35], [-1.84, 0.15, 0.03], [-1.45, 0.20, 0.18],
-    [-0.86, 0.29, -0.04], [-0.53, 0.67, -0.045], [-0.50, 0.34, 0.10],
-    [-0.44, 0.15, 0.53], [-0.62, 0.15, 1.27], [-0.83, 0.25, 1.63],
-  ]);
-  const outgoingCord = track([
-    [-0.73, 0.16, 1.85], [-0.08, 0.14, 2.09], [0.58, 0.14, 1.75], [1.15, 0.13, 1.23],
-  ]);
-  const inviteCord = track([
-    [1.16, 0.14, 1.23], [1.81, 0.13, 1.05], [2.19, 0.13, 0.67],
-    [2.74, 0.18, 0.43],
-  ]);
-  const taskCord = track([
-    [1.16, 0.14, 1.23], [1.57, 0.13, 1.79], [2.10, 0.13, 2.12],
-    [2.55, 0.19, 2.02],
-  ]);
-  cylinder(root, copper, 0.18, 0.17, [1.15, 0.115, 1.23]);
-  cylinder(root, ivory, 0.095, 0.027, [1.15, 0.211, 1.23]);
-  cylinder(root, copper, 0.11, 0.12, [-0.82, 0.18, 1.64]);
-  for (const point of [[2.66, 0.15, 0.43], [2.45, 0.15, 2.04]] as Point[]) {
-    const clip = cylinder(root, copper, 0.092, 0.21, point);
-    clip.rotation.z = Math.PI / 2;
-  }
-  const signalMaterial = new THREE.MeshBasicMaterial({ color: "#ffd08b", toneMapped: false });
-  materials.add(signalMaterial);
-  const trailMaterial = matte("#ff6b28", { emissive: "#ff571a", emissiveIntensity: 1.15 });
-  const pulseGeometry = new THREE.SphereGeometry(1, 12, 8);
-  const signalRoutes = [mainCord, outgoingCord, inviteCord, taskCord].map((curve) => ({
-    curve,
-    markers: Array.from({ length: 5 }, (_, index) => {
-      const marker = mesh(pulseGeometry, index === 0 ? signalMaterial : trailMaterial, root, [0, 0, 0]);
-      marker.castShadow = false;
-      marker.receiveShadow = false;
-      return marker;
-    }),
+  const label = print(decal(448, 96, (ctx) => {
+    ctx.fillStyle = "#282927";
+    ctx.font = "bold 62px Arial, sans-serif";
+    ctx.fillText("MAGS", 8, 70);
+    ctx.font = "52px monospace";
+    ctx.fillText(" / 01", 221, 68);
   }));
-  const signalLight = new THREE.PointLight("#ff632c", 3.6, 2.2, 2);
-  const deliveryLight = new THREE.PointLight("#ffb36b", 0, 2.6, 2);
-  deliveryLight.position.set(2.85, 0.65, 1.15);
-  const signalAxis = new THREE.Vector3(1, 0, 0);
-  const signalDirection = new THREE.Vector3();
-  root.add(signalLight, deliveryLight);
-
-  const limit = (value: number) => THREE.MathUtils.clamp(value, 0, 1);
-  const interval = (value: number, from: number, to: number) => limit((value - from) / (to - from));
-  const ease = (value: number, from: number, to: number) => THREE.MathUtils.smoothstep(value, from, to);
-
-  function moveSignal(routeIndex: number, progress: number, from: number, to: number) {
-    const { curve, markers } = signalRoutes[routeIndex];
-    const travel = (progress - from) / (to - from);
-    markers.forEach((marker, index) => {
-      const tail = travel - index * 0.054;
-      marker.visible = tail >= 0 && tail <= 1;
-      if (!marker.visible) return;
-      curve.getPointAt(tail, marker.position);
-      marker.position.y += 0.076;
-      curve.getTangentAt(tail, signalDirection);
-      marker.quaternion.setFromUnitVectors(signalAxis, signalDirection);
-      const scale = index === 0 ? 0.15 : 0.09 * (1 - index / markers.length);
-      marker.scale.set(scale * (index === 0 ? 1.65 : 1.25), scale, scale);
-    });
-    return markers[0];
+  plane(face, label, 1.13, 0.242, [1.49, 1.11, 1.622]);
+  for (let i = 0; i < 8; i++) {
+    box(face, dark, [0.062, 0.54, 0.036], [1.18 + i * 0.12, -0.935, 1.61], 0.018);
+  }
+  const lights = group(face);
+  for (let i = 0; i < 3; i++) {
+    wheel(face, dark, 0.068, 0.02, [0.94, -0.73 - i * 0.21, 1.624]);
+    wheel(lights, lamp, 0.046, 0.028, [0.94, -0.73 - i * 0.21, 1.64]);
   }
 
-  function update(progress: number, conflict: number) {
-    const inquiryFocus = ease(progress, 0.03, 0.22) * (1 - ease(progress, 0.24, 0.40));
-    inquiryScreen.position.y = 1.52 + inquiryFocus * 0.19;
-    inquiryScreen.rotation.y = 0.23 * inquiryFocus;
-    const cardProgress = ease(progress, 0.11, 0.51);
-    const cardLift = Math.sin(Math.PI * interval(progress, 0.085, 0.23));
-    inquiryCard.visible = progress >= 0.07 && progress < 0.52;
-    cardRoute.getPointAt(cardProgress, inquiryCard.position);
-    inquiryCard.position.y += 0.42 * cardLift;
-    inquiryCard.position.z += 0.31 * cardLift;
-    inquiryCard.rotation.set(0.87 * cardLift, -0.2 + cardProgress * 0.45, 0.3 * cardLift);
-    inquiryCard.scale.setScalar(Math.max(0.01, (1 + 0.38 * cardLift) * ease(progress, 0.07, 0.14) * (1 - ease(progress, 0.47, 0.52))));
-    const processing = ease(progress, 0.26, 0.53);
-    gear.rotation.z = -processing * Math.PI * 3;
-    newCase.visible = progress >= 0.37;
-    existingCustomer.visible = !newCase.visible;
-    const filingLift = ease(progress, 0.38, 0.46) * (1 - ease(progress, 0.49, 0.64));
-    folders[4].position.y = 0.61 + filingLift * 0.58;
-    folders[4].rotation.x = -0.12 + filingLift * 0.24;
-
-    const calendarFocus = ease(progress, 0.48, 0.71) * (1 - ease(progress, 0.77, 0.92));
-    calendarScreen.rotation.set(-0.35 + calendarFocus * 0.28, calendarFocus * 0.12, 0);
-    calendarScreen.position.y = 1.03 + calendarFocus * 0.20;
-    const markScale = ease(progress, 0.52, 0.70);
-    timeBlock.position.y = THREE.MathUtils.lerp(-0.188, -0.402, conflict);
-    timeBlock.scale.setScalar(Math.max(0.001, markScale));
-    timeBlock.visible = markScale > 0;
-    firstSlot.visible = conflict < 0.5;
-    secondSlot.visible = !firstSlot.visible;
-    timeConflict.visible = markScale > 0 && conflict > 0;
-    timeConflict.scale.setScalar(Math.max(0.001, markScale * conflict));
-    bookedMark.scale.setScalar(Math.max(0.001, ease(progress, 0.65, 0.73) * 0.82));
-
-    const invitationSent = ease(progress, 0.85, 0.96);
-    const taskReady = ease(progress, 0.86, 0.99);
-    envelope.rotation.x = -0.45 + invitationSent * 0.53;
-    envelope.position.y = 0.84 + invitationSent * 0.64;
-    seal.scale.setScalar(0.58 + invitationSent * 0.64);
-    task.rotation.x = -0.69 + taskReady * 0.54;
-    task.position.y = 0.64 + taskReady * 0.4;
-    deliveryLight.intensity = ease(progress, 0.9, 0.995) * 3.2;
-
-    const intake = moveSignal(0, progress, 0.055, 0.72);
-    const outgoing = moveSignal(1, progress, 0.72, 0.83);
-    const invitation = moveSignal(2, progress, 0.83, 0.95);
-    const taskSignal = moveSignal(3, progress, 0.83, 0.96);
-    const lead = intake.visible ? intake : outgoing.visible ? outgoing : invitation.visible ? invitation : taskSignal;
-    signalLight.visible = lead.visible;
-    if (lead.visible) {
-      signalLight.position.copy(lead.position);
-      signalLight.position.y += 0.23;
+  // Thermal printer, ventilation slots and countersunk side screws.
+  box(body, edge, [2.25, 0.165, 0.58], [-0.48, 1.496, -0.20], 0.082);
+  box(body, dark, [2.14, 0.125, 0.44], [-0.48, 1.534, -0.20], 0.06);
+  box(body, rubber, [1.93, 0.08, 0.137], [-0.48, 1.573, -0.20], 0.036);
+  for (let k = 0; k < 7; k++) {
+    box(body, dark, [0.057, 0.029, 1.22], [1.03 + k * 0.137, 1.514, -0.36], 0.014);
+  }
+  for (const side of [-1, 1]) {
+    for (let k = 0; k < 10; k++) {
+      box(body, graphite, [0.033, 1.01, 0.068], [side * 2.334, 0.492, -1.00 + k * 0.143], 0.016);
     }
+    for (const z of [-1.15, 0.45]) {
+      for (const y of [-1.09, 1.09]) {
+        wheel(body, edge, 0.085, 0.038, [side * 2.33, y, z], "x");
+        wheel(body, steel, 0.065, 0.046, [side * 2.334, y, z], "x");
+        box(body, dark, [0.018, 0.084, 0.016], [side * 2.35, y, z], 0).rotation.x = y;
+      }
+    }
+    for (const [x, r, depth, material] of [
+      [2.36, 0.30, 0.09, rubber], [2.45, 0.25, 0.12, steel], [2.56, 0.203, 0.13, dark],
+      [2.625, 0.188, 0.027, steel], [2.72, 0.162, 0.19, rubber],
+    ] as const) {
+      wheel(body, material, r, depth, [side * x, -0.71, -0.2], "x");
+    }
+    for (let k = 0; k < 4; k++) {
+      wheel(body, dark, 0.173, 0.026, [side * (2.66 + k * 0.045), -0.71, -0.2], "x");
+    }
+  }
+
+  const rightCord = group(body);
+  const leftCord = group(body);
+  const output = cable(rightCord, [
+    [2.75, -0.71, -0.2], [3.27, -0.8, -0.18], [3.68, -1.21, -0.22], [3.8, -1.46, -0.73],
+    [3.61, -1.38, -1.36], [3.31, -0.19, -1.94], [3.04, 0.86, -2.04], [2.44, 1.58, -2.18],
+    [1.63, 1.72, -2.30], [0.96, 1.19, -2.29], [0.69, 0.52, -1.47],
+  ], cord, 0.115);
+  const input = cable(leftCord, [
+    [-2.75, -0.71, -0.2], [-3.25, -0.77, -0.12], [-3.72, -1.20, 0.43],
+    [-3.62, -1.57, 1.32], [-3.03, -1.576, 1.98], [-2.23, -1.576, 2.13],
+    [-1.34, -1.576, 1.75], [-1.26, -1.576, 0.85], [-1.39, -1.576, -0.7],
+    [-1.82, -1.21, -1.9], [-1.25, -0.65, -2.02], [-0.98, -0.53, -1.35],
+  ], cord, 0.115);
+
+  const paper = new THREE.MeshStandardMaterial({
+    map: surfaces.receipts[0], roughness: 0.82, side: THREE.DoubleSide,
+  });
+  const strip = new THREE.PlaneGeometry(1.73, 2.18, 60, 32);
+  const receipt = mesh(group(body), strip, paper, [-0.48, 1.59, -0.20]);
+  receipt.castShadow = true;
+  receipt.receiveShadow = true;
+  function feed(amount: number, wave: number) {
+    const pos = strip.attributes.position;
+    for (let row = 0; row <= 32; row++) {
+      const t = 1 - row / 32;
+      const arc = t * amount;
+      const y = arc * 2.10 - 0.21 * arc ** 4;
+      const z = -0.53 * arc + 0.77 * arc ** 3 + wave * arc ** 2;
+      for (let col = 0; col <= 60; col++) {
+        const i = row * 61 + col;
+        const teeth = !row && col % 2 ? amount * 0.029 : 0;
+        pos.setY(i, y - teeth);
+        pos.setZ(i, z + arc * (0.008 * pos.getX(i) ** 2) - teeth);
+        strip.attributes.uv.setY(i, 1 - amount * (1 - t));
+      }
+    }
+    pos.needsUpdate = strip.attributes.uv.needsUpdate = true;
+    strip.computeVertexNormals();
+    strip.computeBoundingSphere();
+  }
+
+  // Shadows under the feet and the cable keep the machine grounded from every angle.
+  const shade = print(decal(128, 128, (ctx) => {
+    const fade = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+    fade.addColorStop(0, "rgba(57,36,19,.58)");
+    fade.addColorStop(0.56, "rgba(51,30,17,.29)");
+    fade.addColorStop(1, "rgba(59,42,26,0)");
+    ctx.fillStyle = fade;
+    ctx.fillRect(0, 0, 128, 128);
+  }));
+  for (const [part, x, z, w, h] of [
+    [body, 0, -0.24, 7.3, 4.6], [face, 0, 1, 6, 2.75], [leftCord, -2.63, 1.85, 3.2, 1.04], [rightCord, 3.42, -0.62, 1.78, 2.6],
+  ] as const) {
+    plane(part, shade, w, h, [x, -1.69, z]).rotation.x = -Math.PI / 2;
+  }
+  batch(body);
+  batch(face);
+  batch(knob);
+  batch(keys);
+
+  let previousFeed = -1;
+  let previousWave = -1;
+  function update(time: number, step: number, occupied: boolean, split: number, paperHeight: number, turn: number, press: number) {
+    const slack = 1 - Math.max(split, paperHeight);
+    input.morphTargetInfluences![0] = output.morphTargetInfluences![0] = slack;
+    body.position.z = -1.42 * split;
+    face.position.z = 1.74 * split;
+    face.position.y = 0.02 * split;
+    knob.position.z = 1.64 + 0.48 * split;
+    spindle.position.z = knob.position.z - 0.24;
+    board.root.visible = split > 0.018;
+    board.root.position.set(0, split * 1.30, 0.89 + 0.17 * split);
+    if (board.root.visible) board.update(time);
+    screen.map = surfaces.displays[step === 3 && occupied ? 4 : step === 4 ? 5 : step];
+    monitor.scale.y = 1 - press * 0.09;
+    screen.color.setScalar(1 - press * 0.48);
+    const sweep = (time * 0.52) % 1;
+    scan.position.y = 1.01 - sweep * 1.52;
+    beam.opacity = Math.sin(sweep * Math.PI) * 0.095;
+    paper.map = surfaces.receipts[step === 4 ? (occupied ? 2 : 1) : 0];
+    const wave = Math.sin(time * 2.1) * 0.054 + Math.sin(time * 3.18) * 0.02;
+    receipt.visible = paperHeight > 0.01;
+    if (receipt.visible && (Math.abs(previousFeed - paperHeight) > 0.001 || Math.abs(previousWave - wave) > 0.002)) {
+      feed(paperHeight, wave);
+      previousFeed = paperHeight;
+      previousWave = wave;
+    }
+    knob.rotation.z = turn;
+    keys.position.z = 1.59 - press * 0.115 + 0.31 * split;
+    lights.children.forEach((piece, i) => {
+      if (piece instanceof THREE.Mesh) piece.material = (Math.floor(time * 3) + i) % 4 === 1 ? unlit : lamp;
+    });
+    lamp.emissiveIntensity = 1.3 + Math.sin(time * 3.23) * 0.3;
   }
 
   return {
-    root,
-    update,
+    root, update,
     dispose() {
-      for (const geometry of geometries) geometry.dispose();
-      for (const material of materials) material.dispose();
-      for (const texture of Object.values(surfaces)) texture.dispose();
+      board.root.removeFromParent();
+      board.dispose();
+      const materials = new Set<THREE.Material>([lamp, unlit]);
+      root.traverse((piece) => {
+        if (piece instanceof THREE.Mesh) {
+          piece.geometry.dispose();
+          materials.add(piece.material);
+        }
+      });
+      materials.forEach((material) => material.dispose());
+      textures.forEach((texture) => texture.dispose());
+      surfaces.dispose();
     },
   };
 }
