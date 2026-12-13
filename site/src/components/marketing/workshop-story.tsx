@@ -30,12 +30,7 @@ const chapters = [
   },
 ] as const;
 
-const subscribe = (notify: () => void) => {
-  window.addEventListener("hashchange", notify);
-  return () => window.removeEventListener("hashchange", notify);
-};
 const readStep = () => chapters.findIndex(({ id }) => location.hash === "#" + id) + 1;
-const initialStep = () => 0;
 const motionQuery = "(prefers-reduced-motion: reduce)";
 const listenToMotion = (notify: () => void) => {
   const preference = window.matchMedia(motionQuery);
@@ -45,10 +40,12 @@ const listenToMotion = (notify: () => void) => {
 const prefersStill = () => window.matchMedia(motionQuery).matches;
 const staticPreview = () => true;
 
-function Machine({ step, occupied }: { step: number; occupied: boolean }) {
+function useWorkshop(occupied: boolean) {
+  const section = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const scene = useRef<ReturnType<typeof mountWorkshop> | null>(null);
-  const pointer = useRef<number | null>(null);
+  const position = useRef(0);
+  const [step, setStep] = useState(0);
   const [unavailable, setUnavailable] = useState(false);
   const [live, setLive] = useState(false);
   const [paused, setPaused] = useState(false);
@@ -56,7 +53,63 @@ function Machine({ step, occupied }: { step: number; occupied: boolean }) {
   const reduced = useSyncExternalStore(listenToMotion, prefersStill, staticPreview);
   const peek = step === 0 && inside;
   const still = step === 0 ? (peek ? "indeni" : "overview") : chapters[step - 1].id + (occupied && step >= 3 ? "-optaget" : "");
-  const selectCurrent = useEffectEvent(() => scene.current?.select(step, occupied, peek));
+  const selectCurrent = useEffectEvent(() => {
+    scene.current?.select(position.current, occupied, peek && position.current < 0.5);
+  });
+
+  useEffect(() => {
+    const root = section.current!;
+    const first = root.querySelector<HTMLElement>(".demo-anchor")!;
+    const index = root.querySelector<HTMLElement>(".demo-index")!;
+    let frame = 0;
+    let active = -1;
+    let top = 0;
+    let stride = 0;
+
+    // The markers and the sticky frame share the same origin. Scroll never changes
+    // the URL, focus or the user's scroll position. Short views use the links alone.
+    function update() {
+      frame = 0;
+      const value = stride
+        ? Math.max(0, Math.min(chapters.length, (top - root.getBoundingClientRect().top) / stride))
+        : readStep();
+      const next = Math.round(value);
+      if (next !== active) {
+        active = next;
+        if (next) setInside(false);
+        setStep(next);
+      }
+      if (position.current !== value) {
+        position.current = value;
+        index.style.setProperty("--progress", String(value / chapters.length));
+        selectCurrent();
+      }
+    }
+
+    function schedule() {
+      if (!frame) frame = requestAnimationFrame(update);
+    }
+    function measure() {
+      top = parseFloat(getComputedStyle(root).scrollMarginTop);
+      stride = first.getBoundingClientRect().top - root.getBoundingClientRect().top;
+      schedule();
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(root);
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("hashchange", schedule);
+    window.addEventListener("resize", measure);
+    window.addEventListener("pageshow", measure);
+    measure();
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("hashchange", schedule);
+      window.removeEventListener("resize", measure);
+      window.removeEventListener("pageshow", measure);
+    };
+  }, []);
 
   useEffect(() => {
     const element = canvas.current;
@@ -77,8 +130,15 @@ function Machine({ step, occupied }: { step: number; occupied: boolean }) {
   }, [reduced, unavailable, paused]);
 
   useEffect(() => {
-    scene.current?.select(step, occupied, peek);
-  }, [step, occupied, peek]);
+    selectCurrent();
+  }, [occupied, peek]);
+
+  return { section, step, canvas, scene, live, still, peek, setInside, paused, setPaused, reduced, unavailable };
+}
+
+function Machine({ workshop }: { workshop: ReturnType<typeof useWorkshop> }) {
+  const { step, canvas, scene, live, still, peek, setInside, paused, setPaused, reduced, unavailable } = workshop;
+  const pointer = useRef<number | null>(null);
 
   return (
     <figure className="machine" data-renderer={live ? "webgl" : "still"}>
@@ -119,7 +179,7 @@ function Machine({ step, occupied }: { step: number; occupied: boolean }) {
           </button>
         )}
         {step === 0 && (
-          <button type="button" className="machine-peek" aria-pressed={peek} onClick={() => setInside(!inside)}>
+          <button type="button" className="machine-peek" aria-pressed={peek} onClick={() => setInside(!peek)}>
             <Icon name="layers" />{peek ? "Saml igen" : "Se indeni"}
           </button>
         )}
@@ -135,67 +195,70 @@ function Machine({ step, occupied }: { step: number; occupied: boolean }) {
 }
 
 export function WorkshopStory() {
-  const step = useSyncExternalStore(subscribe, readStep, initialStep);
   const [occupied, setOccupied] = useState(false);
+  const workshop = useWorkshop(occupied);
+  const { section, step } = workshop;
   const chapter = chapters[step - 1];
   const time = occupied ? "10.30" : "10.00";
-  const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => {
-    if (step) heading.current?.focus({ preventScroll: true });
-  }, [step]);
   return (
-    <section className="workbench editorial-shell" aria-labelledby="forside-titel" id="start">
-      {chapters.map(({ id }) => <span className="demo-anchor" key={id} id={id} />)}
-      <div className="workbench-main">
-        <div className="workbench-copy">
-          <div className={chapter ? "sr-only" : undefined}>
-            <h1 id="forside-titel">Færre klik.<br /><span>Mere tid.</span></h1>
-            <p>Jeg bygger webapps og forbinder jeres systemer, så I slipper for at taste de samme oplysninger to gange.</p>
+    <section ref={section} className="workbench editorial-shell" aria-labelledby="forside-titel" id="start">
+      {chapters.map(({ id, name }, index) => (
+        <span className="demo-anchor" key={id} id={id} style={{ top: "calc(var(--stride) * " + (index + 1) + ")" }}>
+          <span className="sr-only">{name}</span>
+        </span>
+      ))}
+      <div className="workbench-pin">
+        <div className="workbench-main">
+          <div className="workbench-copy">
+            <div className={chapter ? "sr-only" : undefined}>
+              <h1 id="forside-titel">Færre klik.<br /><span>Mere tid.</span></h1>
+              <p>Jeg bygger webapps og forbinder jeres systemer, så I slipper for at taste de samme oplysninger to gange.</p>
+            </div>
+            {!chapter ? (
+              <div className="home-actions">
+                <Link className="primary-action" href={siteConfig.bookingUrl}><span>Book <span className="wide-copy">et </span>gratis <span className="wide-copy">intro</span>møde</span> <Icon name="diagonal" /></Link>
+                <a className="demo-link" href="#forespoergsel"><Icon name="down" /> Se 3D-demo</a>
+              </div>
+            ) : (
+              <div className="demo-copy">
+                <div className="demo-meta">
+                  <a href="#start"><Icon name="back" /> Tilbage</a>
+                  <span>Trin {step} af 4</span>
+                </div>
+                <div key={chapter.id} className="demo-description">
+                  <h2>{chapter.title}</h2>
+                  <p>{step === 4 ? "Sofie får en mail, der bekræfter tiden onsdag kl. " + time + ". I får en aftale i kalenderen og en opgave på kundesagen." : chapter.description}</p>
+                </div>
+                {step === 3 && (
+                  <fieldset className="demo-switch">
+                    <legend className="sr-only">Status for kl. 10.00</legend>
+                    <button type="button" aria-pressed={!occupied} onClick={() => setOccupied(false)}>Tiden er ledig</button>
+                    <button type="button" aria-pressed={occupied} onClick={() => setOccupied(true)}>Tiden er optaget</button>
+                    <p aria-live="polite">Sofie får tiden kl. {time}.</p>
+                  </fieldset>
+                )}
+                {step === 4
+                  ? <Link className="primary-action" href={siteConfig.bookingUrl}>Book et gratis intromøde <Icon name="diagonal" /></Link>
+                  : <a className="primary-action" href={"#" + chapters[step].id}>Næste trin <Icon name="next" /></a>}
+              </div>
+            )}
           </div>
-          {!chapter ? (
-            <div className="home-actions">
-              <Link className="primary-action" href={siteConfig.bookingUrl}><span>Book <span className="wide-copy">et </span>gratis <span className="wide-copy">intro</span>møde</span> <Icon name="diagonal" /></Link>
-              <a className="demo-link" href="#forespoergsel"><Icon name="play" /> Prøv 3D-demo</a>
-            </div>
-          ) : (
-            <div className="demo-copy">
-              <div className="demo-meta">
-                <a href="#start"><Icon name="back" /> Tilbage</a>
-                <span>Trin {step} af 4</span>
-              </div>
-              <div>
-                <h2 ref={heading} tabIndex={-1}>{chapter.title}</h2>
-                <p>{step === 4 ? "Sofie får en mail, der bekræfter tiden onsdag kl. " + time + ". I får en aftale i kalenderen og en opgave på kundesagen." : chapter.description}</p>
-              </div>
-              {step === 3 && (
-                <fieldset className="demo-switch">
-                  <legend className="sr-only">Status for kl. 10.00</legend>
-                  <button type="button" aria-pressed={!occupied} onClick={() => setOccupied(false)}>Tiden er ledig</button>
-                  <button type="button" aria-pressed={occupied} onClick={() => setOccupied(true)}>Tiden er optaget</button>
-                  <p aria-live="polite">Sofie får tiden kl. {time}.</p>
-                </fieldset>
-              )}
-              {step === 4
-                ? <Link className="primary-action" href={siteConfig.bookingUrl}>Book et gratis intromøde <Icon name="diagonal" /></Link>
-                : <a className="primary-action" href={"#" + chapters[step].id}>Næste trin <Icon name="next" /></a>}
-            </div>
-          )}
+          <Machine workshop={workshop} />
         </div>
-        <Machine step={step} occupied={occupied} />
+        <nav className="demo-index" aria-label="Fra besked til aftale">
+          <h2>Fra besked til aftale</h2>
+          <ol>
+            {chapters.map(({ id, name, icon }, index) => (
+              <li key={id}>
+                <a href={"#" + id} aria-current={step === index + 1 ? "step" : undefined}>
+                  <span><Icon name={icon} /></span>{name}
+                </a>
+                {index !== 3 && <Icon name="next" />}
+              </li>
+            ))}
+          </ol>
+        </nav>
       </div>
-      <nav className="demo-index" aria-label="Fra besked til aftale">
-        <h2>Fra besked til aftale</h2>
-        <ol>
-          {chapters.map(({ id, name, icon }, index) => (
-            <li key={id}>
-              <a href={"#" + id} aria-current={step === index + 1 ? "step" : undefined}>
-                <span><Icon name={icon} /></span>{name}
-              </a>
-              {index !== 3 && <Icon name="next" />}
-            </li>
-          ))}
-        </ol>
-      </nav>
       <noscript><ol>{chapters.map(({ id, description }) => <li key={id}>{description}</li>)}</ol></noscript>
     </section>
   );

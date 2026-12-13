@@ -273,15 +273,20 @@ export function createWorkshopModel() {
   let previousFeed = -1;
   let previousWave = -1;
   function update(time: number, step: number, occupied: boolean, split: number, paperHeight: number, turn: number, press: number) {
+    // Let the cover clear the board before raising it. The dial comes off its axle last.
+    const lift = THREE.MathUtils.smoothstep(split, 0.22, 0.96);
+    const release = THREE.MathUtils.smoothstep(split, 0.58, 1);
+    const keyTravel = THREE.MathUtils.smoothstep(split, 0.1, 0.53);
     const slack = 1 - Math.max(split, paperHeight);
     input.morphTargetInfluences![0] = output.morphTargetInfluences![0] = slack;
     body.position.z = -1.42 * split;
     face.position.z = 1.74 * split;
     face.position.y = 0.02 * split;
-    knob.position.z = 1.64 + 0.48 * split;
+    knob.position.z = 1.64 + 0.48 * release;
     spindle.position.z = knob.position.z - 0.24;
-    board.root.visible = split > 0.018;
-    board.root.position.set(0, split * 1.30, 0.89 + 0.17 * split);
+    board.root.visible = split > 0.08;
+    board.root.position.set(0, lift * 1.30, 0.53 + 0.53 * split);
+    board.root.rotation.x = -0.14 * Math.sin(Math.PI * lift);
     if (board.root.visible) board.update(time);
     screen.map = surfaces.displays[step === 3 && occupied ? 4 : step === 4 ? 5 : step];
     monitor.scale.y = 1 - press * 0.09;
@@ -298,7 +303,7 @@ export function createWorkshopModel() {
       previousWave = wave;
     }
     knob.rotation.z = turn;
-    keys.position.z = 1.59 - press * 0.115 + 0.31 * split;
+    keys.position.z = 1.59 - press * 0.115 + 0.31 * keyTravel;
     lights.children.forEach((piece, i) => {
       if (piece instanceof THREE.Mesh) piece.material = (Math.floor(time * 3) + i) % 4 === 1 ? unlit : lamp;
     });
