@@ -1,0 +1,37 @@
+.uptime-story > header {
+  align-items: center;
+  padding-top: clamp(1.5rem, 4vw, 4rem);
+}
+.uptime-story > header > div { container-type: inline-size; }
+.uptime-story h1 {
+  margin: .28em 0;
+  font-size: min(16cqi, 5.75rem);
+  letter-spacing: -.065em;
+  line-height: 1.04;
+  font-weight: 660;
+}
+.uptime-story img { width: 100%; border-radius: 1.35rem; }
+.uptime-incident, .uptime-work { border-top: 1px solid var(--border); }
+.uptime-incident .home-block { padding: 0; }
+.uptime-incident li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: clamp(1rem, 2vw, 2rem);
+}
+.uptime-incident li + li { margin-top: 1.5rem; }
+.uptime-incident time { color: var(--thread); font-weight: 620; font-variant-numeric: tabular-nums; }
+.uptime-incident li p { margin: 0; max-width: 52ch; font-size: 1.05rem; }
+.uptime-incident figure { margin: clamp(2rem, 5vw, 5rem) auto 0; max-width: 68rem; }
+.uptime-incident figure a { display: block; cursor: zoom-in; }
+.uptime-incident figure span, .uptime-incident figcaption { margin-top: .9rem; font-size: .9rem; }
+.uptime-incident figure span { float: right; display: flex; gap: .4rem; margin-left: 1rem; font-weight: 580; }
+.uptime-incident figure a:is(:hover, :focus-visible) span { color: var(--thread); }
+.uptime-incident figcaption { color: var(--muted-foreground); }
+.uptime-work p { margin-top: 0; max-width: 51ch; }
+@media (max-width: 800px) {
+  .uptime-story > header p, .uptime-incident p { margin-bottom: 0; }
+  .uptime-story > header .primary-action { margin-top: 1.5rem; }
+  .uptime-incident figure span { float: none; margin-left: 0; }
+  .uptime-incident figcaption { margin-top: .4rem; }
+  .uptime-incident li p { font-size: 1rem; }
+}

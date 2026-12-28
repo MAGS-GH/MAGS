@@ -171,6 +171,34 @@
 .offer-list strong { display: block; color: var(--inverse); margin-bottom: .45rem; }
 .offer-list summary:hover strong { color: var(--accent-hot); }
 .offer-list p { max-width: 50ch; color: var(--inverse); margin-top: 0; font-size: 1.05rem; }
+.projects { border-bottom: 1px solid var(--border); }
+.projects h3 { font-weight: 610; font-size: clamp(1.38rem, 2.1vw, 2.1rem); line-height: 1.15; letter-spacing: -.04em; }
+.project-feature { display: block; }
+.project-feature img { width: 100%; border-radius: 1.35rem; margin-bottom: 1.4rem; }
+.project-feature p, .project-list p { max-width: 55ch; font-size: clamp(1rem, 1.14vw, 1.1rem); margin: .55rem 0 0; }
+.project-feature .demo-link { margin-top: .35rem; color: var(--thread); }
+.project-list { display: grid; border-top: 1px solid var(--border); }
+.project-list li { border-bottom: 1px solid var(--border); }
+.project-list a {
+  display: grid;
+  grid-template-columns: clamp(46px, 4vw, 64px) minmax(0, 1fr);
+  column-gap: clamp(1rem, 1.65vw, 1.6rem);
+  align-content: center;
+  padding-block: 1.35rem;
+  height: 100%;
+}
+.project-list img { grid-row: span 2; border-radius: 20%; }
+.project-list a > div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .25rem .75rem; }
+.project-list span {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  color: var(--muted-foreground);
+  font-size: .88rem;
+  letter-spacing: -.02em;
+}
+.project-list svg { width: 17px; height: 17px; color: var(--thread); }
+.projects a:is(:hover, :focus-visible) :is(h3, span) { color: var(--thread); }
 .salon-example { align-items: center; }
 .salon-preview { position: relative; aspect-ratio: 16 / 9; border-radius: 1.35rem; overflow: clip; }
 .salon-preview video { width: 100%; height: 100%; object-fit: cover; }
@@ -263,6 +291,9 @@
   .demo-switch button { font-size: .84rem; padding: .72rem .8rem; }
   .demo-switch { margin-bottom: 1rem; }
   .home-block p { font-size: 1rem; }
+  .project-list a { align-items: center; padding-block: 1.5rem; }
+  .project-list img { grid-row: auto; }
+  .project-list p { grid-column: 1 / -1; margin-top: .75rem; }
   .collaboration li { gap: 1.1rem; }
   .home-contact .home-block { padding-top: clamp(9.25rem, 40vw, 14rem); }
   .home-contact h2, .home-contact p { max-width: 30rem; }

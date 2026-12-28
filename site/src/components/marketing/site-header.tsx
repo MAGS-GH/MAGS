@@ -8,13 +8,15 @@ import { Icon } from "./icon";
 
 const navigation = [
   { href: "/#ydelser", label: "Ydelser" },
+  { href: "/#projekter", label: "Projekter" },
   { href: "/#samarbejde", label: "Sådan arbejder jeg" },
   { href: "/#om", label: "Om" },
 ];
 
 const homeNavigation = [
   { href: "#ydelser", label: "Ydelser" },
-  { href: "#eksempler", label: "Eksempler" },
+  { href: "#projekter", label: "Projekter" },
+  { href: "#eksempler", label: "3D-salon" },
   { href: "#samarbejde", label: "Samarbejde" },
   { href: "#om", label: "Om mig" },
 ];

@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { Icon } from "@/components/marketing/icon";
+import { Projects } from "@/components/marketing/projects";
 import { SalonPreview } from "@/components/marketing/salon-preview";
 import { SiteFooter } from "@/components/marketing/site-footer";
 import { SiteHeader } from "@/components/marketing/site-header";
@@ -45,6 +46,8 @@ export default function Home() {
             </div>
           </div>
         </section>
+
+        <Projects />
 
         <section id="eksempler" className="editorial-shell home-block salon-example">
           <div>
