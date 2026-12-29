@@ -12,27 +12,27 @@ import "./home.css";
 const services = [
   {
     title: "Webapps",
-    lead: "Giv kunder og medarbejdere ét sted at klare opgaven.",
-    example: "En kundeportal kan vise ledige tider, tage imod en bestilling og lade kunden ændre den igen. Jeres medarbejdere ser ændringen med det samme.",
+    lead: "Lad brugeren løse opgaven direkte i browseren.",
+    example: "I GF2 Learn kan en elev prøve en løsning og se resultatet med det samme. Jeg bygger også selvbetjening til virksomheder, hvor kunden kan vælge en tid, ændre aftalen og få en bekræftelse.",
   },
   {
     title: "Integrationer",
-    lead: "Lad oplysningerne følge med fra ét system til det næste.",
-    example: "Når kunden godkender et tilbud, kan ordren gå direkte til regnskabet, mens en opgave lander hos den rette kollega. Jeg undersøger først, hvilke data jeres systemer kan dele.",
+    lead: "Brug de oplysninger, I allerede har.",
+    example: "I Projekt henter jeg møder fra Outlook, så teamet kan godkende timerne uden at taste dem igen. Vi kan på samme måde undersøge, hvordan jeres kalender, kundesystem og regnskab kan dele data.",
   },
   {
     title: "Drift og cloud",
-    lead: "Få hjælp til hosting, overvågning, backup og opdateringer.",
-    example: "Vi aftaler, hvad der skal overvåges, hvor ofte der skal tages backup, og hvem der reagerer, hvis for eksempel forbindelsen til kalenderen svigter.",
+    lead: "Opdag nedbrud, og få besked til den rette person.",
+    example: "I UptimeDaddy kan vagten samle relaterede fejl og dele status med brugerne. Jeg hjælper også med at sætte jeres løsning i drift og aftale ansvar for overvågning, backup og opdateringer.",
   },
 ];
 
 export default function Home() {
   return (
-    <div className="home">
+    <div className="home" id="start">
       <SiteHeader home />
       <main id="indhold">
-        <WorkshopStory />
+        <Projects />
         <section id="ydelser" className="offer">
           <div className="editorial-shell home-block split">
             <h2>Hvad kan jeg bygge for jer?</h2>
@@ -47,7 +47,7 @@ export default function Home() {
           </div>
         </section>
 
-        <Projects />
+        <WorkshopStory />
 
         <section id="eksempler" className="editorial-shell home-block salon-example">
           <div>

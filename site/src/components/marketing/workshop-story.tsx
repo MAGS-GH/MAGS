@@ -116,13 +116,19 @@ function useWorkshop(occupied: boolean) {
     if (!element || reduced || unavailable || paused) return;
     let cancelled = false;
     const fail = () => { if (!cancelled) setUnavailable(true); };
-    import("@/components/workshop/scene").then(({ mountWorkshop }) => {
-      if (cancelled) return;
-      scene.current = mountWorkshop(element, fail, () => { if (!cancelled) setLive(true); });
-      selectCurrent();
-    }).catch(fail);
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      observer.disconnect();
+      import("@/components/workshop/scene").then(({ mountWorkshop }) => {
+        if (cancelled) return;
+        scene.current = mountWorkshop(element, fail, () => { if (!cancelled) setLive(true); });
+        selectCurrent();
+      }).catch(fail);
+    }, { rootMargin: "400px" });
+    observer.observe(element);
     return () => {
       cancelled = true;
+      observer.disconnect();
       scene.current?.dispose();
       scene.current = null;
       setLive(false);
@@ -143,7 +149,7 @@ function Machine({ workshop }: { workshop: ReturnType<typeof useWorkshop> }) {
   return (
     <figure className="machine" data-renderer={live ? "webgl" : "still"}>
       <div className="machine-stage">
-        {!live && <Image src={"/workshop/" + still + ".webp"} alt="" fill sizes="(max-width: 800px) 100vw, 58vw" unoptimized preload />}
+        {!live && <Image src={"/workshop/" + still + ".webp"} alt="" fill sizes="(max-width: 800px) 100vw, 58vw" unoptimized />}
         <canvas
           ref={canvas} aria-hidden="true"
           onPointerDown={(event) => {
@@ -201,7 +207,7 @@ export function WorkshopStory() {
   const chapter = chapters[step - 1];
   const time = occupied ? "10.30" : "10.00";
   return (
-    <section ref={section} className="workbench editorial-shell" aria-labelledby="forside-titel" id="start">
+    <section ref={section} className="workbench editorial-shell" aria-labelledby="demo-titel" id="demo">
       {chapters.map(({ id, name }, index) => (
         <span className="demo-anchor" key={id} id={id} style={{ top: "calc(var(--stride) * " + (index + 1) + ")" }}>
           <span className="sr-only">{name}</span>
@@ -211,8 +217,8 @@ export function WorkshopStory() {
         <div className="workbench-main">
           <div className="workbench-copy">
             <div className={chapter ? "sr-only" : undefined}>
-              <h1 id="forside-titel">Færre klik.<br /><span>Mere tid.</span></h1>
-              <p>Jeg bygger webapps og forbinder jeres systemer, så I slipper for at taste de samme oplysninger to gange.</p>
+              <h2 className="workbench-title" id="demo-titel">Færre klik.<br /><span>Mere tid.</span></h2>
+              <p>Følg en booking gennem en webapp, et kundesystem og en kalender. Drej modellen, og se, hvad der sker, når den ønskede tid er optaget.</p>
             </div>
             {!chapter ? (
               <div className="home-actions">
@@ -222,7 +228,7 @@ export function WorkshopStory() {
             ) : (
               <div className="demo-copy">
                 <div className="demo-meta">
-                  <a href="#start"><Icon name="back" /> Tilbage</a>
+                  <a href="#demo"><Icon name="back" /> Tilbage</a>
                   <span>Trin {step} af 4</span>
                 </div>
                 <div key={chapter.id} className="demo-description">

@@ -14,9 +14,9 @@ const navigation = [
 ];
 
 const homeNavigation = [
-  { href: "#ydelser", label: "Ydelser" },
   { href: "#projekter", label: "Projekter" },
-  { href: "#eksempler", label: "3D-salon" },
+  { href: "#ydelser", label: "Ydelser" },
+  { href: "#demo", label: "3D-demo" },
   { href: "#samarbejde", label: "Samarbejde" },
   { href: "#om", label: "Om mig" },
 ];

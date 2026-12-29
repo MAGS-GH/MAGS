@@ -34,7 +34,7 @@ export default function UptimeDaddyPage() {
         <article className="uptime-story">
           <header className="home-block split">
             <div>
-              <Link className="demo-link" href="/#projekter"><Icon name="back" /> Alle projekter</Link>
+              <Link className="demo-link" href="/#projekt-uptime"><Icon name="back" /> Alle projekter</Link>
               <h1>UptimeDaddy</h1>
               <p>Jeg driver og videreudvikler UptimeDaddy, en platform til overvågning af webapps og API’er. Når en tjeneste svigter, kan teamet se, hvem der har taget sagen, og hvad brugerne har fået at vide.</p>
               <a className="primary-action" href="https://uptimedaddy.mercantec.tech/">Åbn UptimeDaddy <Icon name="diagonal" /></a>

@@ -12,6 +12,8 @@ const paths = {
   calendar: "M7 3v4m10-4v4M3 10h18M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2Zm3 10 2.5 2.5L16 13",
   check: "M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 1 1 19 0ZM8 12l3 3 5-6",
   plus: "M12 4v16M4 12h16",
+  close: "M5 5l14 14M19 5 5 19",
+  expand: "M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6",
 };
 
 export function Icon({ name }: { name: keyof typeof paths }) {

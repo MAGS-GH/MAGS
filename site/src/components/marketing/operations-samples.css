@@ -1,0 +1,63 @@
+.ops-sample {
+  container-type: inline-size;
+  color: var(--foreground);
+  font-size: .94rem;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+.ops-sample strong { font-weight: 640; }
+.ops-line, .ops-meeting, .ops-meeting > span {
+  display: flex;
+  align-items: center;
+  gap: .25rem .8rem;
+}
+.ops-line, .ops-meeting > span { flex-wrap: wrap; justify-content: space-between; }
+.ops-times { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .25rem; }
+.ops-times button {
+  min-height: 44px;
+  background: var(--control);
+  border-radius: .65rem;
+  font-weight: 600;
+}
+.ops-times button:hover { background: var(--project-tint); }
+.ops-times button[aria-pressed="true"] { background: var(--project-ink); color: var(--inverse); }
+.ops-service { margin-top: 1rem; }
+.ops-service .ops-line strong { min-width: 5rem; }
+.ops-service .ops-line span:last-child { color: var(--muted-foreground); }
+.ops-track {
+  margin-top: .55rem;
+  height: .55rem;
+  border-radius: 1rem;
+  overflow: clip;
+  background: color-mix(in srgb, var(--project-ink) 12%, transparent);
+}
+.ops-track i { display: block; height: 100%; background: var(--project-ink); transform-origin: left; }
+.ops-summary {
+  margin-top: 1rem;
+  padding: .9rem 1rem;
+  background: var(--project-tint);
+  color: var(--project-ink);
+  border-radius: .9rem;
+}
+.ops-summary > strong { display: block; margin-bottom: .25rem; }
+.ops-meeting {
+  border-top: 1px solid var(--border);
+  cursor: pointer;
+  min-height: 52px;
+  padding-block: .4rem;
+}
+.ops-line + .ops-meeting { margin-top: .6rem; }
+.ops-meeting input { width: 1.15rem; height: 1.15rem; flex: none; accent-color: var(--project-ink); cursor: pointer; }
+.ops-meeting > span { flex: 1; color: var(--muted-foreground); }
+.ops-meeting > span strong { color: var(--foreground); }
+.ops-meeting > strong { flex: none; min-width: 3.2rem; text-align: right; }
+.ops-meeting:hover strong { color: var(--project-ink); }
+@container (max-width: 360px) {
+  .ops-times button, .ops-line { font-size: .84rem; }
+  .ops-line, .ops-meeting { column-gap: .45rem; }
+  .ops-summary { padding: .8rem; }
+  .ops-meeting > span { flex-direction: column; align-items: flex-start; gap: 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ops-track i { transition: transform .32s ease-out; }
+}
