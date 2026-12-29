@@ -218,7 +218,7 @@ export function WorkshopStory() {
           <div className="workbench-copy">
             <div className={chapter ? "sr-only" : undefined}>
               <h2 className="workbench-title" id="demo-titel">Færre klik.<br /><span>Mere tid.</span></h2>
-              <p>Følg en booking gennem en webapp, et kundesystem og en kalender. Drej modellen, og se, hvad der sker, når den ønskede tid er optaget.</p>
+              <p>Jeg har bygget en 3D-model af en integration. Følg en booking fra formular til kalender, og prøv at gøre den ønskede tid optaget.</p>
             </div>
             {!chapter ? (
               <div className="home-actions">

@@ -36,8 +36,8 @@ export default function UptimeDaddyPage() {
             <div>
               <Link className="demo-link" href="/#projekt-uptime"><Icon name="back" /> Alle projekter</Link>
               <h1>UptimeDaddy</h1>
-              <p>Jeg driver og videreudvikler UptimeDaddy, en platform til overvågning af webapps og API’er. Når en tjeneste svigter, kan teamet se, hvem der har taget sagen, og hvad brugerne har fået at vide.</p>
-              <a className="primary-action" href="https://uptimedaddy.mercantec.tech/">Åbn UptimeDaddy <Icon name="diagonal" /></a>
+              <p>Jeg overtog driften af et elevprojekt på Mercantec og byggede videre på målingerne. Min opgave var at samle relaterede fejl, sende alarmen til den rette vagt og stadig måle hver tjenestes nedetid præcist.</p>
+              <Link className="primary-action" href={siteConfig.bookingUrl}>Tal med mig om drift <Icon name="diagonal" /></Link>
             </div>
             <Image src="/projects/uptimedaddy-status.webp" width={1369} height={919} alt="Eksempel på en offentlig statusside, hvor booking, kalender og login igen er i drift." unoptimized />
           </header>
@@ -69,9 +69,13 @@ export default function UptimeDaddyPage() {
             <div>
               <p>Daniel, Kevin og Kim byggede den første version som et H5-projekt på Mercantec. Da jeg overtog driften, kunne platformen allerede måle, om et website svarede.</p>
               <p>Jeg udvidede platformen med en Discord-bot til alarmer, en fælles hændelseslog og offentlige statussider. Nu kan vagten undersøge fejlen og give brugerne besked fra samme sag.</p>
-              <p>I dag vedligeholder jeg tjenesterne og ruller nye versioner ud med Docker. En tjeneste i Ruby udfører netværkstjek. Et API i .NET gemmer målingerne i PostgreSQL og styrer, hvornår vagten får besked.</p>
+              <p>Jeg vedligeholder tjenesterne og ruller nye versioner ud med Docker. En tjeneste i Ruby sender målinger via MQTT til et API i .NET, der gemmer dem i PostgreSQL.</p>
+              <p>En alarm kan blive forældet, mens den venter i kø. Derfor tjekker jeg før et nyt leveringsforsøg, om en kollega allerede har taget sagen, eller om tjenesten svarer igen.</p>
               <p>Automatiske test kontrollerer blandt andet, at ansvaret først skifter ved accept, og at tidspunktet for sagens lukning ikke ændrer den målte nedetid.</p>
-              <Link className="primary-action" href={siteConfig.bookingUrl}>Book et gratis intromøde <Icon name="diagonal" /></Link>
+              <div className="home-actions">
+                <Link className="primary-action" href={siteConfig.bookingUrl}>Book et gratis intromøde <Icon name="diagonal" /></Link>
+                <a className="demo-link" href="https://uptimedaddy.mercantec.tech/">Se UptimeDaddy <Icon name="diagonal" /></a>
+              </div>
             </div>
           </section>
         </article>

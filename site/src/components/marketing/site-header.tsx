@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { Icon } from "./icon";
 
 const navigation = [
-  { href: "/#ydelser", label: "Ydelser" },
+  { href: "/#ydelser", label: "Kompetencer" },
   { href: "/#projekter", label: "Projekter" },
   { href: "/#samarbejde", label: "Sådan arbejder jeg" },
   { href: "/#om", label: "Om" },
@@ -15,7 +15,7 @@ const navigation = [
 
 const homeNavigation = [
   { href: "#projekter", label: "Projekter" },
-  { href: "#ydelser", label: "Ydelser" },
+  { href: "#ydelser", label: "Kompetencer" },
   { href: "#demo", label: "3D-demo" },
   { href: "#samarbejde", label: "Samarbejde" },
   { href: "#om", label: "Om mig" },

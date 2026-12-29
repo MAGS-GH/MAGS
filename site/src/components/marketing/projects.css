@@ -24,20 +24,34 @@
 }
 .project-hero { display: grid; align-items: center; grid-template-columns: 44% minmax(0, 1fr); padding: 2rem 0 3rem; }
 .project-copy { position: relative; z-index: 1; min-width: 0; container-type: inline-size; }
-.project-label { display: flex; align-items: center; gap: .85rem; font-size: clamp(.9rem, 3.2cqi, 1.15rem); letter-spacing: -.025em; }
-.project-label strong { display: flex; align-items: center; gap: .72em; font-weight: 680; }
-.project-label strong::before { content: ""; width: 1.85em; height: 3px; background: var(--project-ink); }
-.project-label span { border-left: 1px solid var(--border); padding-left: .85rem; color: var(--muted-foreground); }
-.project-intro h2 {
-  margin: .36em 0 .28em -.05em;
-  font-size: 16cqi;
+.developer-role {
+  display: flex;
+  align-items: center;
+  gap: .72em;
+  font-size: clamp(.9rem, 3.2cqi, 1.15rem);
+  font-weight: 580;
+  letter-spacing: -.025em;
+}
+.developer-role::before { content: ""; width: 1.85em; height: 3px; background: var(--project-ink); }
+.project-copy h1 {
+  margin: .25em 0 .27em -.05em;
+  font-size: 18cqi;
   font-weight: 680;
-  line-height: .99;
+  line-height: .96;
   letter-spacing: -.066em;
 }
-.project-intro h2 span { color: var(--project-ink); }
-.portfolio[data-project="lup"] .project-intro h2 { font-size: 14.4cqi; }
-.portfolio[data-project="uptime"] .project-intro h2 { font-size: 19cqi; }
+.project-copy h1 span { color: var(--project-ink); }
+.project-stack {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .28rem .65em;
+  color: var(--project-ink);
+  font-size: clamp(.88rem, 1.12vw, 1.05rem);
+  font-weight: 640;
+  letter-spacing: -.018em;
+}
+.project-stack li { white-space: nowrap; }
+.project-stack li + li::before { content: "/"; margin-right: .65em; color: var(--muted-foreground); font-weight: 420; }
 .project-intro p {
   color: var(--muted-foreground);
   font-size: clamp(1.05rem, 3.58cqi, 1.4rem);
@@ -45,9 +59,9 @@
   letter-spacing: -.023em;
   max-width: 40ch;
   text-wrap: pretty;
-  margin-bottom: 1.65em;
+  margin-block: .8em 1.3em;
 }
-.portfolio .primary-action svg { width: 15px; }
+.project-copy .demo-link svg { width: 15px; }
 .portfolio :is(.demo-link, .project-arrow):hover { color: var(--project-ink); }
 .portfolio .primary-action:hover { background: var(--project-ink); }
 
@@ -173,10 +187,17 @@ body:has(.project-dialog[open]) { overflow: hidden; }
 .sample-inner { padding: clamp(1.15rem, 4vw, 2.25rem); }
 .sample-inner header, .sample-inner footer, .loop-actions { display: flex; align-items: center; justify-content: space-between; gap: .7rem; }
 .sample-inner h2 { font-weight: 665; font-size: clamp(1.4rem, 5vw, 2rem); letter-spacing: -.05em; }
-.sample-inner h2 span { font-size: 1rem; letter-spacing: -.02em; color: var(--project-ink); }
 .sample-inner header button { flex-shrink: 0; background: var(--control); }
-.sample-inner > p { line-height: 1.5; margin: .75rem 0 1.45rem; color: var(--muted-foreground); }
-.sample-inner footer { border-top: 1px solid var(--border); margin-top: 1.35rem; padding-top: .65rem; flex-wrap: wrap; }
+.sample-mode { display: flex; gap: 1.55rem; margin-block: .5rem 1.35rem; border-bottom: 1px solid var(--border); }
+.sample-mode button { min-height: 46px; font-size: .96rem; font-weight: 590; color: var(--muted-foreground); border-bottom: 3px solid transparent; }
+.sample-mode button[aria-pressed=true] { border-color: currentColor; }
+.sample-mode button:is(:hover, [aria-pressed=true]) { color: var(--project-ink); }
+.technical-case h3 { font-weight: 620; font-size: clamp(1.3rem, 4vw, 1.65rem); line-height: 1.2; letter-spacing: -.035em; text-wrap: pretty; }
+.technical-case .project-stack { margin-top: .75rem; }
+.technical-case dt { font-weight: 650; letter-spacing: -.025em; margin: 1.2rem 0 .2rem; }
+.technical-case dd, .sample-content p { line-height: 1.5; color: var(--muted-foreground); text-wrap: pretty; }
+.sample-content p { margin-bottom: 1.25rem; }
+.sample-inner footer { border-top: 1px solid var(--border); margin-top: 1.35rem; padding-top: 1.25rem; flex-wrap: wrap; }
 .learning-sample { display: grid; gap: 1rem; }
 .learning-sample pre {
   padding: 1.15em;
@@ -228,11 +249,11 @@ body:has(.project-dialog[open]) { overflow: hidden; }
   .portfolio-inner { min-height: unset; }
   .project-hero { display: flex; flex-direction: column; gap: 1.15rem; padding: clamp(.85rem, 2.5svh, 2rem) 0 1.75rem; }
   .project-copy { width: min(100%, 34rem); }
-  .project-label { font-size: .87rem; gap: .6rem; }
-  .project-label strong { gap: .55em; }
-  .project-label span { padding-left: .6rem; }
+  .developer-role { font-size: .89rem; }
+  .project-stack { font-size: clamp(.8rem, 3.4vw, .95rem); gap: .2rem .48em; }
+  .project-stack li + li::before { margin-right: .48em; }
   .project-intro p { font-size: 1rem; margin-bottom: .95em; line-height: 1.46; max-width: 50ch; }
-  .project-intro h2, .portfolio[data-project="uptime"] .project-intro h2 { font-size: min(16cqi, 4.65rem); margin-block: .29em; }
+  .project-copy h1 { font-size: min(17cqi, 4.65rem); margin-block: .25em; }
   .project-stage { width: min(88%, 28rem); margin-left: -4%; }
   .project-zoom { bottom: 0; width: 36px; height: 36px; }
   .project-picker { gap: .35rem; }
@@ -250,14 +271,14 @@ body:has(.project-dialog[open]) { overflow: hidden; }
   .project-arrow { width: 30px; height: 42px; border: 0; }
 }
 @media (scripting: none) {
-  .project-picker, .project-copy .primary-action, .project-zoom { display: none; }
+  .project-picker, .project-copy .home-actions, .project-zoom { display: none; }
   .project-stage { pointer-events: none; }
   .portfolio-inner noscript { display: grid; gap: 1rem; padding-bottom: 3rem; }
   .portfolio-inner noscript a { font-weight: 650; text-decoration: underline; }
 }
 @media (max-width: 800px) and (max-height: 760px) {
   .project-hero { gap: .75rem; padding: .6rem 0 1.15rem; }
-  .project-intro h2, .portfolio[data-project] .project-intro h2 { font-size: min(14cqi, 7svh); }
+  .project-copy h1 { font-size: min(15.5cqi, 7.4svh); }
   .project-intro p { font-size: .94rem; line-height: 1.4; margin-bottom: .6rem; }
   .project-stage { width: min(84%, 38svh); }
   .project-option { padding-block: .45rem; }

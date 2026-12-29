@@ -6,8 +6,8 @@ import "./globals.css";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 const playfair = Playfair_Display({ subsets: ["latin"], variable: "--font-playfair" });
-const title = "MAGS Solutions · Webapps, integrationer og drift";
-const description = "Jeg bygger webapps, forbinder jeres systemer og står for driften. Se mine projekter fra læringsplatformen LUP til overvågning med UptimeDaddy.";
+const title = "Mathias G. Steenberg · Fullstackudvikler · MAGS Solutions";
+const description = "Jeg er Mathias Gaardsdal Steenberg, fullstackudvikler og underviser. Se, hvordan jeg løser fagligt komplekse opgaver med C#, .NET, TypeScript og PostgreSQL.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteConfig.domain),

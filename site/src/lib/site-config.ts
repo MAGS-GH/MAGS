@@ -5,6 +5,8 @@ export const siteConfig = {
   owner: "Mathias Gaardsdal Steenberg",
   ownerShort: "Mathias Gaardsdal Steenberg",
   domain: "https://mags.dk",
+  githubUrl: "https://github.com/MAGS-GH",
+  linkedinUrl: "https://www.linkedin.com/in/mathiasgs/",
   bookingUrl: "/booking",
   salonDemoBookingUrl: "https://book.mags.dk/s/mags-demosalon",
   contactEmail:

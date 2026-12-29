@@ -14,6 +14,8 @@ export function JsonLdOrganization() {
     founder: {
       "@type": "Person",
       name: siteConfig.owner,
+      jobTitle: "Fullstackudvikler og underviser",
+      sameAs: [siteConfig.githubUrl, siteConfig.linkedinUrl],
     },
   };
 

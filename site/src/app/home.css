@@ -161,6 +161,8 @@
 .home-block { padding-block: clamp(4rem, 8vw, 8.5rem); }
 .home-block.split, .salon-example { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.23fr); gap: 5vw; }
 .offer { background: var(--foreground); color: var(--inverse); }
+.offer-intro p { color: var(--dark-muted); margin-bottom: .8em; }
+.home .offer-intro .demo-link:is(:hover, :focus-visible) { color: var(--accent-hot); }
 .offer-list details { border-top: 1px solid var(--dark-line); }
 .offer-list details:last-child { border-bottom: 1px solid var(--dark-line); }
 .offer-list summary { display: flex; align-items: center; justify-content: space-between; padding-block: 1.7rem; gap: 1rem; list-style: none; color: var(--dark-muted); }
